@@ -273,6 +273,46 @@ TEST_CASE("query cache discovers newly created matching archetypes", "[world][qu
             == std::set<Position>{Position{1, 2}, Position{3, 4}});
 }
 
+TEST_CASE("systems process matching entities across different archetypes", "[world][systems][archetypes]")
+{
+    ecs::world world;
+
+    auto const position_only = world.spawn();
+    world.insert_component(position_only, Position{1, 10});
+
+    auto const position_velocity = world.spawn();
+    world.insert_component(position_velocity, Position{2, 20});
+    world.insert_component(position_velocity, Velocity{1.0f, -1.0f});
+
+    auto const position_color = world.spawn();
+    world.insert_component(position_color, Position{3, 30});
+    world.insert_component(position_color, Color{.r = 1.0f, .g = 0.5f, .b = 0.25f});
+
+    auto const velocity_only = world.spawn();
+    world.insert_component(velocity_only, Velocity{2.0f, 2.0f});
+
+    std::set<ecs::entity_t> visited;
+    world.for_each([&](ecs::entity_t eid, Position& position) {
+        visited.insert(eid);
+        position.x *= 10;
+        position.y += 100;
+    });
+
+    REQUIRE(visited == std::set<ecs::entity_t>{
+        position_only,
+        position_velocity,
+        position_color,
+    });
+    REQUIRE(world.get_component<Position>(position_only) == Position{10, 110});
+    REQUIRE(world.get_component<Position>(position_velocity) == Position{20, 120});
+    REQUIRE(world.get_component<Position>(position_color) == Position{30, 130});
+
+    REQUIRE(world.get_component<Velocity>(position_velocity) == Velocity{1.0f, -1.0f});
+    REQUIRE(world.get_component<Velocity>(velocity_only) == Velocity{2.0f, 2.0f});
+    REQUIRE(world.get_component<Color>(position_color)
+            == Color{.r = 1.0f, .g = 0.5f, .b = 0.25f});
+}
+
 TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
 {
     ecs::world world;
