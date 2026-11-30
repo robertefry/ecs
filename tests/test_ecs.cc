@@ -50,11 +50,13 @@ TEST_CASE("world reports whether entities have components", "[world][components]
     auto const e2 = world.spawn();
 
     REQUIRE(not world.has_component<Text>(e1));
-    world.add_component<Text>(e1, "some text 1");
+    auto& inserted = world.insert_component(e1, Text{"some text 1"});
+    static_assert(std::is_same_v<decltype(inserted), Text&>);
+    REQUIRE(inserted.data == "some text 1");
     REQUIRE(world.has_component<Text>(e1));
 
     REQUIRE(not world.has_component<Text>(e2));
-    world.add_component<Text>(e2, "some text 2");
+    world.emplace_component<Text>(e2, "some text 2");
     REQUIRE(world.has_component<Text>(e2));
 }
 
@@ -64,19 +66,19 @@ TEST_CASE("world returns components and iterates matching entities", "[world][co
     auto const e1 = world.spawn();
     auto const e2 = world.spawn();
 
-    world.add_component<Text>(e1, "some text 1");
+    world.emplace_component<Text>(e1, "some text 1");
     REQUIRE(world.has_component<Text>(e1));
     auto& mutable_text = world.get_component<Text>(e1);
     static_assert(std::is_same_v<decltype(mutable_text), Text&>);
     REQUIRE(mutable_text.data == "some text 1");
     REQUIRE(not world.has_component<Color>(e1));
 
-    world.add_component<Color>(e2, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    world.insert_component(e2, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
     REQUIRE(world.has_component<Color>(e2));
     REQUIRE(world.get_component<Color>(e2) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
     REQUIRE(not world.has_component<Text>(e2));
 
-    world.add_component<Text>(e2, "some text 2");
+    world.emplace_component<Text>(e2, "some text 2");
     REQUIRE(world.has_component<Text>(e2));
     REQUIRE(world.get_component<Text>(e2).data == "some text 2");
 
@@ -93,12 +95,12 @@ TEST_CASE("world adds and removes components without disturbing other components
     REQUIRE(not world.has_component<Text>(e1));
     REQUIRE(not world.has_component<Color>(e1));
 
-    world.add_component<Text>(e1, "some text");
+    world.emplace_component<Text>(e1, "some text");
     REQUIRE(world.has_component<Text>(e1));
     REQUIRE(world.get_component<Text>(e1).data == "some text");
     REQUIRE(not world.has_component<Color>(e1));
 
-    world.add_component<Color>(e1, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    world.insert_component(e1, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
     REQUIRE(world.has_component<Text>(e1));
     REQUIRE(world.get_component<Text>(e1).data == "some text");
     REQUIRE(world.has_component<Color>(e1));
@@ -133,8 +135,8 @@ TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
     {
         auto const e1 = world.spawn();
         auto const e2 = world.spawn();
-        world.add_component<Position>(e1, Position{1, 2});
-        world.add_component<Position>(e2, Position{3, 4});
+        world.insert_component(e1, Position{1, 2});
+        world.insert_component(e2, Position{3, 4});
 
         world.despawn(e1);
 
@@ -170,9 +172,9 @@ TEST_CASE("component changes preserve entities and their remaining components", 
     auto const e1 = world.spawn();
     auto const e2 = world.spawn();
 
-    world.add_component<Position>(e1, Position{10, 20});
-    world.add_component<Velocity>(e1, Velocity{1.5f, -2.5f});
-    world.add_component<Position>(e2, Position{30, 40});
+    world.insert_component(e1, Position{10, 20});
+    world.insert_component(e1, Velocity{1.5f, -2.5f});
+    world.insert_component(e2, Position{30, 40});
 
     world.remove_component<Velocity>(e1);
     REQUIRE(world.get_component<Position>(e1) == Position{10, 20});
@@ -182,7 +184,7 @@ TEST_CASE("component changes preserve entities and their remaining components", 
     REQUIRE_FALSE(world.has_component<Position>(e1));
     REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
 
-    world.add_component<Color>(e2, Color{.r = 0.1f, .g = 0.2f, .b = 0.3f});
+    world.insert_component(e2, Color{.r = 0.1f, .g = 0.2f, .b = 0.3f});
     REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
     REQUIRE(world.get_component<Color>(e2) == Color{.r = 0.1f, .g = 0.2f, .b = 0.3f});
 }
@@ -191,7 +193,7 @@ TEST_CASE("world supports move-only components", "[world][components]")
 {
     ecs::world world;
     auto const eid = world.spawn();
-    auto& added = world.add_component<MoveOnly>(eid, 42);
+    auto& added = world.emplace_component<MoveOnly>(eid, 42);
     static_assert(std::is_same_v<decltype(added), MoveOnly&>);
 
     REQUIRE(added.value);
@@ -215,10 +217,10 @@ TEST_CASE("queries include entities containing every requested component", "[wor
     auto const position_only = world.spawn();
     auto const velocity_only = world.spawn();
 
-    world.add_component<Position>(both, Position{1, 1});
-    world.add_component<Velocity>(both, Velocity{2, 2});
-    world.add_component<Position>(position_only, Position{3, 3});
-    world.add_component<Velocity>(velocity_only, Velocity{4, 4});
+    world.insert_component(both, Position{1, 1});
+    world.insert_component(both, Velocity{2, 2});
+    world.insert_component(position_only, Position{3, 3});
+    world.insert_component(velocity_only, Velocity{4, 4});
 
     std::set<ecs::entity_t> position_entities;
     world.for_each([&](ecs::entity_t eid, Position const&) {
@@ -251,7 +253,7 @@ TEST_CASE("query cache discovers newly created matching archetypes", "[world][qu
 {
     ecs::world world;
     auto const e1 = world.spawn();
-    world.add_component<Position>(e1, Position{1, 2});
+    world.insert_component(e1, Position{1, 2});
 
     std::vector<Position> positions;
     world.for_each([&](ecs::entity_t, Position const& position) {
@@ -260,7 +262,7 @@ TEST_CASE("query cache discovers newly created matching archetypes", "[world][qu
     REQUIRE(positions == std::vector<Position>{{1, 2}});
 
     auto const e2 = world.spawn();
-    world.add_component<Position>(e2, Position{3, 4});
+    world.insert_component(e2, Position{3, 4});
     positions.clear();
 
     world.for_each([&](ecs::entity_t, Position const& position) {
@@ -276,8 +278,8 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     ecs::world world;
     auto const e1 = world.spawn();
     auto const e2 = world.spawn();
-    world.add_component<Position>(e1, Position{1, 2});
-    world.add_component<Position>(e2, Position{3, 4});
+    world.insert_component(e1, Position{1, 2});
+    world.insert_component(e2, Position{3, 4});
 
     world.for_each([](ecs::entity_t, Position const& position) {
         static_assert(std::is_same_v<decltype(position), Position const&>);
@@ -326,8 +328,8 @@ TEST_CASE("components in the same archetype are stored contiguously", "[world][c
 
     for (int i = 0; i < entity_count; ++i) {
         auto const eid = world.spawn();
-        world.add_component<Position>(eid, Position{i, i * 10});
-        world.add_component<Color>(eid, Color{
+        world.insert_component(eid, Position{i, i * 10});
+        world.insert_component(eid, Color{
             .r = static_cast<float>(i),
             .g = 0.0f,
             .b = 0.0f,
@@ -368,7 +370,7 @@ TEST_CASE("const worlds provide read-only component access", "[world][components
 {
     ecs::world world;
     auto const eid = world.spawn();
-    world.add_component<Text>(eid, "immutable");
+    world.insert_component(eid, Text{"immutable"});
 
     ecs::world const& const_world = world;
     REQUIRE(const_world.is_spawned(eid));

@@ -95,8 +95,14 @@ namespace ecs {
             return locations_[eid].arch->get<C>(locations_[eid].row);
         }
 
+        template <typename C>
+        auto insert_component(entity_t eid, C&& component) -> std::remove_cvref_t<C>& {
+            using component_type = std::remove_cvref_t<C>;
+            return emplace_component<component_type>(eid, std::forward<C>(component));
+        }
+
         template <typename C, typename... Args>
-        auto add_component(entity_t eid, Args&&... args) -> C&
+        auto emplace_component(entity_t eid, Args&&... args) -> C&
         {
             static_assert(std::is_constructible_v<C,Args...>);
             assert(is_spawned(eid) && "not a spawned entity");

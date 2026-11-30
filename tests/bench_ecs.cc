@@ -10,7 +10,7 @@ TEST_CASE("bench: ecs::for_each single-component", "[benchmark][component]")
 
     for (size_t i = 0; i < num_entities; ++i) {
         auto eid = world.spawn();
-        world.add_component<size_t>(eid, i);
+        world.emplace_component<size_t>(eid, i);
     }
 
     volatile size_t sum = 0;

@@ -84,7 +84,7 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                     static_cast<int>(random() % 2'000) - 1'000,
                     static_cast<int>(random() % 2'000) - 1'000,
                 };
-                world.add_component<FuzzPosition>(eid, position);
+                world.insert_component(eid, position);
                 positions[eid] = position;
             }
             break;
@@ -99,7 +99,7 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                     static_cast<float>(random() % 2'000) - 1'000.0f,
                     static_cast<float>(random() % 2'000) - 1'000.0f,
                 };
-                world.add_component<FuzzVelocity>(eid, velocity);
+                world.insert_component(eid, velocity);
                 velocities[eid] = velocity;
             }
             break;
