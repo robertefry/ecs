@@ -47,7 +47,10 @@ namespace ecs {
                 ((std::is_reference_v<Cs> or std::is_copy_constructible_v<Cs>) and ...),
                 "take components by reference or by (copyable) value"
             );
-            // TODO: duplicate type checking
+            static_assert(
+                ecs::distinct_v<std::remove_cvref_t<Cs>...>,
+                "a component type may only appear once in a query"
+            );
             for (auto& arch : matches_) {
                 assert((arch->has<std::remove_cvref_t<Cs>>() and ...) && "invalid query match");
 

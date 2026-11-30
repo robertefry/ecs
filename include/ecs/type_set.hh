@@ -5,8 +5,19 @@
 #include "ecs/type_id.hh"
 
 #include <flat_set>
+#include <type_traits>
 
 namespace ecs {
+
+    template <typename... Ts>
+    struct distinct : std::true_type {};
+
+    template <typename T, typename... Ts>
+    struct distinct<T, Ts...>
+        : std::bool_constant<(not std::is_same_v<T, Ts> and ...) and distinct<Ts...>::value> {};
+
+    template <typename... Ts>
+    inline constexpr bool distinct_v = distinct<Ts...>::value;
 
     using type_set = std::flat_set<type_id>;
 
