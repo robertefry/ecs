@@ -6,10 +6,11 @@
 TEST_CASE("bench: ecs::for_each single-component", "[benchmark][component]")
 {
     static constexpr size_t num_entities = 100'000;
+    ecs::world world;
 
     for (size_t i = 0; i < num_entities; ++i) {
-        auto eid = ecs::entity();
-        ecs::insert(eid, i);
+        auto eid = world.spawn();
+        world.add_component<size_t>(eid, i);
     }
 
     volatile size_t sum = 0;
@@ -17,7 +18,7 @@ TEST_CASE("bench: ecs::for_each single-component", "[benchmark][component]")
     BENCHMARK(std::format("num_entities = {}", num_entities))
     {
         sum = 0;
-        ecs::for_each<size_t>([&](ecs::entity_t eid, size_t value) {
+        world.for_each([&](ecs::entity_t eid, size_t&& value) {
             sum += value;
         });
     };

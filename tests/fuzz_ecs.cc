@@ -1,0 +1,158 @@
+#include <ecs/ecs.hh>
+
+#include <catch2/catch_all.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <set>
+#include <vector>
+
+namespace {
+
+struct FuzzPosition {
+    int x;
+    int y;
+    friend auto operator<=>(FuzzPosition const&, FuzzPosition const&) = default;
+};
+
+struct FuzzVelocity {
+    float x;
+    float y;
+    friend auto operator<=>(FuzzVelocity const&, FuzzVelocity const&) = default;
+};
+
+} // namespace
+
+TEST_CASE("world invariants survive deterministic random operations", "[fuzz][world]")
+{
+    constexpr std::uint64_t seed = 0x5eed1234cafeULL;
+    constexpr int operation_count = 5'000;
+    constexpr size_t active_entity_limit = 64;
+
+    std::mt19937_64 random(seed);
+    ecs::world world;
+
+    std::vector<bool> spawned;
+    std::vector<std::optional<FuzzPosition>> positions;
+    std::vector<std::optional<FuzzVelocity>> velocities;
+
+    for (int step = 0; step < operation_count; ++step) {
+        auto const operation = random() % 5;
+        std::vector<size_t> active;
+
+        for (size_t eid = 0; eid < spawned.size(); ++eid) {
+            if (spawned[eid]) {
+                active.push_back(eid);
+            }
+        }
+
+        INFO("seed=" << seed << " step=" << step);
+
+        switch (operation) {
+        case 0: {
+            if (active.size() == active_entity_limit) {
+                break;
+            }
+            auto eid = world.spawn();
+            if (eid == spawned.size()) {
+                spawned.push_back(false);
+                positions.emplace_back();
+                velocities.emplace_back();
+            }
+            spawned[eid] = true;
+            break;
+        }
+        case 1: {
+            if (active.empty()) {
+                break;
+            }
+            auto const eid = active[random() % active.size()];
+            world.despawn(eid);
+            spawned[eid] = false;
+            positions[eid].reset();
+            velocities[eid].reset();
+            break;
+        }
+        case 2: {
+            if (active.empty()) {
+                break;
+            }
+            auto const eid = active[random() % active.size()];
+            if (not positions[eid]) {
+                FuzzPosition position{
+                    static_cast<int>(random() % 2'000) - 1'000,
+                    static_cast<int>(random() % 2'000) - 1'000,
+                };
+                world.add_component<FuzzPosition>(eid, position);
+                positions[eid] = position;
+            }
+            break;
+        }
+        case 3: {
+            if (active.empty()) {
+                break;
+            }
+            auto const eid = active[random() % active.size()];
+            if (not velocities[eid]) {
+                FuzzVelocity velocity{
+                    static_cast<float>(random() % 2'000) - 1'000.0f,
+                    static_cast<float>(random() % 2'000) - 1'000.0f,
+                };
+                world.add_component<FuzzVelocity>(eid, velocity);
+                velocities[eid] = velocity;
+            }
+            break;
+        }
+        case 4: {
+            if (active.empty()) {
+                break;
+            }
+            auto const eid = active[random() % active.size()];
+            if (random() & 1) {
+                if (positions[eid]) {
+                    world.remove_component<FuzzPosition>(eid);
+                    positions[eid].reset();
+                }
+            } else {
+                if (velocities[eid]) {
+                    world.remove_component<FuzzVelocity>(eid);
+                    velocities[eid].reset();
+                }
+            }
+            break;
+        }
+        }
+
+        for (size_t eid = 0; eid < spawned.size(); ++eid) {
+            REQUIRE(world.is_spawned(eid) == spawned[eid]);
+            if (spawned[eid]) {
+                REQUIRE(world.has_component<FuzzPosition>(eid) == positions[eid].has_value());
+                REQUIRE(world.has_component<FuzzVelocity>(eid) == velocities[eid].has_value());
+
+                if (positions[eid]) {
+                    REQUIRE(world.get_component<FuzzPosition>(eid) == *positions[eid]);
+                }
+                if (velocities[eid]) {
+                    REQUIRE(world.get_component<FuzzVelocity>(eid) == *velocities[eid]);
+                }
+            }
+        }
+
+        std::set<ecs::entity_t> queried_positions;
+        world.for_each([&](ecs::entity_t eid, FuzzPosition const& position) {
+            REQUIRE(spawned[eid]);
+            REQUIRE(positions[eid].has_value());
+            REQUIRE(position == *positions[eid]);
+            queried_positions.insert(eid);
+        });
+
+        std::set<ecs::entity_t> expected_positions;
+        for (size_t eid = 0; eid < spawned.size(); ++eid) {
+            if (positions[eid]) {
+                expected_positions.insert(eid);
+            }
+        }
+        REQUIRE(queried_positions == expected_positions);
+    }
+}

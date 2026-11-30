@@ -2,16 +2,12 @@
 #include <ecs/ecs.hh>
 
 #include <catch2/catch_all.hpp>
+#include <algorithm>
 #include <set>
-#include <ranges>
-#include <format>
-#include <iostream>
-
-struct ecs_clear : Catch::EventListenerBase {
-    using EventListenerBase::EventListenerBase;
-    void testCaseStarting(Catch::TestCaseInfo const&) override { ecs::clear(); }
-};
-CATCH_REGISTER_LISTENER(ecs_clear);
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
 
 struct Text {
     std::string data;
@@ -26,111 +22,362 @@ struct Color {
     friend auto operator<=>(Color const&, Color const&) = default;
 };
 
-TEST_CASE("ecs lookup (has, count)")
+struct Position {
+    int x;
+    int y;
+    friend auto operator<=>(Position const&, Position const&) = default;
+};
+
+struct Velocity {
+    float x;
+    float y;
+    friend auto operator<=>(Velocity const&, Velocity const&) = default;
+};
+
+struct MoveOnly {
+    std::unique_ptr<int> value;
+
+    explicit MoveOnly(int value) : value{std::make_unique<int>(value)} {}
+    MoveOnly(MoveOnly&&) noexcept = default;
+    MoveOnly& operator=(MoveOnly&&) noexcept = default;
+};
+
+TEST_CASE("world reports whether entities have components", "[world][components]")
 {
-    auto const e1 = ecs::entity();
-    auto const e2 = ecs::entity();
-    REQUIRE(ecs::count<Text>() == 0);
+    ecs::world world;
 
-    REQUIRE(not ecs::has<Text>(e1));
-    ecs::emplace<Text>(e1, "some text 1");
-    REQUIRE(ecs::has<Text>(e1));
-    REQUIRE(ecs::count<Text>() == 1);
+    auto const e1 = world.spawn();
+    auto const e2 = world.spawn();
 
-    REQUIRE(not ecs::has<Text>(e2));
-    ecs::emplace<Text>(e2, "some text 2");
-    REQUIRE(ecs::has<Text>(e2));
-    REQUIRE(ecs::count<Text>() == 2);
+    REQUIRE(not world.has_component<Text>(e1));
+    world.add_component<Text>(e1, "some text 1");
+    REQUIRE(world.has_component<Text>(e1));
+
+    REQUIRE(not world.has_component<Text>(e2));
+    world.add_component<Text>(e2, "some text 2");
+    REQUIRE(world.has_component<Text>(e2));
 }
 
-TEST_CASE("ecs access (get, span, with, for_each)")
+TEST_CASE("world returns components and iterates matching entities", "[world][components][queries]")
 {
-    auto const e1 = ecs::entity();
-    auto const e2 = ecs::entity();
+    ecs::world world;
+    auto const e1 = world.spawn();
+    auto const e2 = world.spawn();
 
-    ecs::emplace<Text>(e1, "some text 1");
-    REQUIRE(ecs::has<Text>(e1));
-    REQUIRE(ecs::get<Text>(e1).data == "some text 1");
-    REQUIRE(not ecs::has<Color>(e1));
-    REQUIRE(std::ranges::equal(ecs::with<Text>(), std::set{e1}));
+    world.add_component<Text>(e1, "some text 1");
+    REQUIRE(world.has_component<Text>(e1));
+    auto& mutable_text = world.get_component<Text>(e1);
+    static_assert(std::is_same_v<decltype(mutable_text), Text&>);
+    REQUIRE(mutable_text.data == "some text 1");
+    REQUIRE(not world.has_component<Color>(e1));
 
-    ecs::insert(e2, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
-    REQUIRE(ecs::has<Color>(e2));
-    REQUIRE(ecs::get<Color>(e2) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
-    REQUIRE(not ecs::has<Text>(e2));
-    REQUIRE(std::ranges::equal(ecs::with<Text>(), std::set{e1}));
+    world.add_component<Color>(e2, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    REQUIRE(world.has_component<Color>(e2));
+    REQUIRE(world.get_component<Color>(e2) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    REQUIRE(not world.has_component<Text>(e2));
 
-    ecs::emplace<Text>(e2, "some text 2");
-    REQUIRE(ecs::has<Text>(e2));
-    REQUIRE(ecs::get<Text>(e2).data == "some text 2");
-    REQUIRE(std::ranges::equal(ecs::with<Text>(), std::set{e1, e2}));
-
-    REQUIRE(std::ranges::is_permutation(ecs::span<Text>(), std::array{
-        Text{"some text 1"}, Text{"some text 2"}
-    }));
+    world.add_component<Text>(e2, "some text 2");
+    REQUIRE(world.has_component<Text>(e2));
+    REQUIRE(world.get_component<Text>(e2).data == "some text 2");
 
     std::set<std::string> text;
-    ecs::for_each<Text>([&](auto eid, auto const& value){ text.insert(value.data); });
+    world.for_each([&](ecs::entity_t eid, Text const& value){ text.insert(value.data); });
     REQUIRE(text == std::set<std::string>{"some text 1", "some text 2"});
 }
 
-TEST_CASE("ecs modifiers (emplace, insert, remove, take)")
+TEST_CASE("world adds and removes components without disturbing other components", "[world][components]")
 {
-    auto const e1 = ecs::entity();
-    REQUIRE(not ecs::has<Text>(e1));
-    REQUIRE(not ecs::has<Color>(e1));
+    ecs::world world;
 
-    ecs::emplace<Text>(e1, "some text");
-    REQUIRE(ecs::has<Text>(e1));
-    REQUIRE(ecs::get<Text>(e1).data == "some text");
-    REQUIRE(not ecs::has<Color>(e1));
+    auto const e1 = world.spawn();
+    REQUIRE(not world.has_component<Text>(e1));
+    REQUIRE(not world.has_component<Color>(e1));
 
-    ecs::insert(e1, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
-    REQUIRE(ecs::has<Text>(e1));
-    REQUIRE(ecs::get<Text>(e1).data == "some text");
-    REQUIRE(ecs::has<Color>(e1));
-    REQUIRE(ecs::get<Color>(e1) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    world.add_component<Text>(e1, "some text");
+    REQUIRE(world.has_component<Text>(e1));
+    REQUIRE(world.get_component<Text>(e1).data == "some text");
+    REQUIRE(not world.has_component<Color>(e1));
 
-    auto const text = ecs::take<Text>(e1);
-    REQUIRE(text.data == "some text");
-    REQUIRE(not ecs::has<Text>(e1));
-    REQUIRE(ecs::has<Color>(e1));
-    REQUIRE(ecs::get<Color>(e1) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    world.add_component<Color>(e1, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+    REQUIRE(world.has_component<Text>(e1));
+    REQUIRE(world.get_component<Text>(e1).data == "some text");
+    REQUIRE(world.has_component<Color>(e1));
+    REQUIRE(world.get_component<Color>(e1) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
 
-    ecs::remove<Color>(e1);
-    REQUIRE(not ecs::has<Text>(e1));
-    REQUIRE(not ecs::has<Color>(e1));
+    world.remove_component<Text>(e1);
+    REQUIRE(not world.has_component<Text>(e1));
+    REQUIRE(world.has_component<Color>(e1));
+    REQUIRE(world.get_component<Color>(e1) == Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
+
+    world.remove_component<Color>(e1);
+    REQUIRE(not world.has_component<Text>(e1));
+    REQUIRE(not world.has_component<Color>(e1));
 }
 
-TEST_CASE("ecs modifiers (erase, clear)")
+TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
 {
-    auto const e1 = ecs::entity();
-    auto const e2 = ecs::entity();
+    ecs::world world;
 
-    ecs::emplace<Text>(e1, "some text 1");
-    ecs::emplace<Text>(e2, "some text 2");
+    SECTION("spawned entities receive distinct, stable ids")
+    {
+        auto const e1 = world.spawn();
+        auto const e2 = world.spawn();
 
-    ecs::emplace<Color>(e1, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
-    ecs::emplace<Color>(e2, Color{ .r = 1.0f, .g = 0.0f, .b = 0.0f });
-
-    REQUIRE(ecs::has<Text>(e1));
-    REQUIRE(ecs::has<Text>(e2));
-    REQUIRE(ecs::has<Color>(e1));
-    REQUIRE(ecs::has<Color>(e2));
-
-    SECTION("erase") {
-        ecs::erase<Text>();
-        REQUIRE(not ecs::has<Text>(e1));
-        REQUIRE(not ecs::has<Text>(e2));
-        REQUIRE(ecs::has<Color>(e1));
-        REQUIRE(ecs::has<Color>(e2));
+        REQUIRE(e1 != e2);
+        REQUIRE(world.is_spawned(e1));
+        REQUIRE(world.is_spawned(e2));
+        REQUIRE_FALSE(world.is_spawned(100));
     }
 
-    SECTION("clear") {
-        ecs::clear();
-        REQUIRE(not ecs::has<Text>(e1));
-        REQUIRE(not ecs::has<Text>(e2));
-        REQUIRE(not ecs::has<Color>(e1));
-        REQUIRE(not ecs::has<Color>(e2));
+    SECTION("despawning swaps the last entity into the erased row")
+    {
+        auto const e1 = world.spawn();
+        auto const e2 = world.spawn();
+        world.add_component<Position>(e1, Position{1, 2});
+        world.add_component<Position>(e2, Position{3, 4});
+
+        world.despawn(e1);
+
+        REQUIRE_FALSE(world.is_spawned(e1));
+        REQUIRE(world.is_spawned(e2));
+        REQUIRE(world.get_component<Position>(e2) == Position{3, 4});
+
+        std::set<ecs::entity_t> visited;
+        world.for_each([&](ecs::entity_t eid, Position const&) {
+            visited.insert(eid);
+        });
+        REQUIRE(visited == std::set<ecs::entity_t>{e2});
     }
+
+    SECTION("despawn_all resets all entity state")
+    {
+        for (int i = 0; i < 5; ++i) {
+            (void)world.spawn();
+        }
+
+        world.despawn_all();
+
+        for (ecs::entity_t eid = 0; eid < 5; ++eid) {
+            REQUIRE_FALSE(world.is_spawned(eid));
+        }
+        REQUIRE(world.spawn() == 0);
+    }
+}
+
+TEST_CASE("component changes preserve entities and their remaining components", "[world][components][archetypes]")
+{
+    ecs::world world;
+    auto const e1 = world.spawn();
+    auto const e2 = world.spawn();
+
+    world.add_component<Position>(e1, Position{10, 20});
+    world.add_component<Velocity>(e1, Velocity{1.5f, -2.5f});
+    world.add_component<Position>(e2, Position{30, 40});
+
+    world.remove_component<Velocity>(e1);
+    REQUIRE(world.get_component<Position>(e1) == Position{10, 20});
+    REQUIRE_FALSE(world.has_component<Velocity>(e1));
+
+    world.remove_component<Position>(e1);
+    REQUIRE_FALSE(world.has_component<Position>(e1));
+    REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
+
+    world.add_component<Color>(e2, Color{.r = 0.1f, .g = 0.2f, .b = 0.3f});
+    REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
+    REQUIRE(world.get_component<Color>(e2) == Color{.r = 0.1f, .g = 0.2f, .b = 0.3f});
+}
+
+TEST_CASE("world supports move-only components", "[world][components]")
+{
+    ecs::world world;
+    auto const eid = world.spawn();
+    auto& added = world.add_component<MoveOnly>(eid, 42);
+    static_assert(std::is_same_v<decltype(added), MoveOnly&>);
+
+    REQUIRE(added.value);
+    REQUIRE(*added.value == 42);
+    world.for_each([](ecs::entity_t, MoveOnly&& move_only) {
+        static_assert(std::is_same_v<decltype(move_only), MoveOnly&&>);
+        REQUIRE(move_only.value);
+        *move_only.value = 84;
+    });
+    REQUIRE(world.get_component<MoveOnly>(eid).value);
+    REQUIRE(*world.get_component<MoveOnly>(eid).value == 84);
+
+    world.remove_component<MoveOnly>(eid);
+    REQUIRE_FALSE(world.has_component<MoveOnly>(eid));
+}
+
+TEST_CASE("queries include entities containing every requested component", "[world][queries]")
+{
+    ecs::world world;
+    auto const both = world.spawn();
+    auto const position_only = world.spawn();
+    auto const velocity_only = world.spawn();
+
+    world.add_component<Position>(both, Position{1, 1});
+    world.add_component<Velocity>(both, Velocity{2, 2});
+    world.add_component<Position>(position_only, Position{3, 3});
+    world.add_component<Velocity>(velocity_only, Velocity{4, 4});
+
+    std::set<ecs::entity_t> position_entities;
+    world.for_each([&](ecs::entity_t eid, Position const&) {
+        position_entities.insert(eid);
+    });
+    REQUIRE(position_entities == std::set<ecs::entity_t>{both, position_only});
+
+    std::set<ecs::entity_t> velocity_entities;
+    world.for_each([&](ecs::entity_t eid, Velocity const&) {
+        velocity_entities.insert(eid);
+    });
+    REQUIRE(velocity_entities == std::set<ecs::entity_t>{both, velocity_only});
+
+    std::set<ecs::entity_t> position_velocity_entities;
+    world.for_each([&](ecs::entity_t eid, Position const& position, Velocity const& velocity) {
+        REQUIRE(position == Position{1, 1});
+        REQUIRE(velocity == Velocity{2, 2});
+        position_velocity_entities.insert(eid);
+    });
+    REQUIRE(position_velocity_entities == std::set<ecs::entity_t>{both});
+
+    std::set<ecs::entity_t> all_entities;
+    world.for_each([&](ecs::entity_t eid) {
+        all_entities.insert(eid);
+    });
+    REQUIRE(all_entities == std::set<ecs::entity_t>{both, position_only, velocity_only});
+}
+
+TEST_CASE("query cache discovers newly created matching archetypes", "[world][queries][cache]")
+{
+    ecs::world world;
+    auto const e1 = world.spawn();
+    world.add_component<Position>(e1, Position{1, 2});
+
+    std::vector<Position> positions;
+    world.for_each([&](ecs::entity_t, Position const& position) {
+        positions.push_back(position);
+    });
+    REQUIRE(positions == std::vector<Position>{{1, 2}});
+
+    auto const e2 = world.spawn();
+    world.add_component<Position>(e2, Position{3, 4});
+    positions.clear();
+
+    world.for_each([&](ecs::entity_t, Position const& position) {
+        positions.push_back(position);
+    });
+    REQUIRE(positions.size() == 2);
+    REQUIRE(std::set<Position>{positions.begin(), positions.end()}
+            == std::set<Position>{Position{1, 2}, Position{3, 4}});
+}
+
+TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
+{
+    ecs::world world;
+    auto const e1 = world.spawn();
+    auto const e2 = world.spawn();
+    world.add_component<Position>(e1, Position{1, 2});
+    world.add_component<Position>(e2, Position{3, 4});
+
+    world.for_each([](ecs::entity_t, Position const& position) {
+        static_assert(std::is_same_v<decltype(position), Position const&>);
+        REQUIRE(position.x >= 0);
+    });
+
+    world.for_each([](ecs::entity_t, Position& position) {
+        static_assert(std::is_same_v<decltype(position), Position&>);
+        position.x *= 10;
+        position.y *= 10;
+    });
+
+    REQUIRE(world.get_component<Position>(e1) == Position{10, 20});
+    REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
+
+    world.for_each([](ecs::entity_t, Position&& position) {
+        static_assert(std::is_same_v<decltype(position), Position&&>);
+        position.x += 1;
+        position.y += 1;
+    });
+
+    REQUIRE(world.get_component<Position>(e1) == Position{11, 21});
+    REQUIRE(world.get_component<Position>(e2) == Position{31, 41});
+
+    std::vector<Position> copied;
+    world.for_each([&](ecs::entity_t, Position value) {
+        static_assert(std::is_same_v<decltype(value), Position>);
+        value.x = -value.x;
+        copied.push_back(value);
+    });
+
+    REQUIRE(copied.size() == 2);
+    REQUIRE(std::set<Position>{copied.begin(), copied.end()}
+            == std::set<Position>{Position{-11, 21}, Position{-31, 41}});
+    REQUIRE(world.get_component<Position>(e1) == Position{11, 21});
+    REQUIRE(world.get_component<Position>(e2) == Position{31, 41});
+}
+
+TEST_CASE("components in the same archetype are stored contiguously", "[world][components][storage]")
+{
+    ecs::world world;
+
+    constexpr int entity_count = 5;
+    std::vector<ecs::entity_t> entities;
+    entities.reserve(entity_count);
+
+    for (int i = 0; i < entity_count; ++i) {
+        auto const eid = world.spawn();
+        world.add_component<Position>(eid, Position{i, i * 10});
+        world.add_component<Color>(eid, Color{
+            .r = static_cast<float>(i),
+            .g = 0.0f,
+            .b = 0.0f,
+        });
+        entities.push_back(eid);
+    }
+
+    std::vector<Position*> positions;
+    world.for_each([&](ecs::entity_t, Position& position) {
+        positions.push_back(&position);
+    });
+
+    REQUIRE(positions.size() == entity_count);
+    std::ranges::sort(positions);
+    for (size_t i = 1; i < positions.size(); ++i) {
+        REQUIRE(positions[i] == positions[i - 1] + 1);
+    }
+
+    std::vector<Color*> colors;
+    world.for_each([&](ecs::entity_t eid, Color& color) {
+        REQUIRE(world.is_spawned(eid));
+        REQUIRE(std::ranges::find(entities, eid) != entities.end());
+        colors.push_back(&color);
+    });
+
+    REQUIRE(colors.size() == entity_count);
+    std::ranges::sort(colors);
+    for (size_t i = 1; i < colors.size(); ++i) {
+        REQUIRE(colors[i] == colors[i - 1] + 1);
+    }
+
+    world.remove_component<Position>(entities.front());
+    REQUIRE_FALSE(world.has_component<Position>(entities.front()));
+    REQUIRE(world.has_component<Color>(entities.front()));
+}
+
+TEST_CASE("const worlds provide read-only component access", "[world][components][const]")
+{
+    ecs::world world;
+    auto const eid = world.spawn();
+    world.add_component<Text>(eid, "immutable");
+
+    ecs::world const& const_world = world;
+    REQUIRE(const_world.is_spawned(eid));
+    REQUIRE(const_world.has_component<Text>(eid));
+    Text const& immutable_text = const_world.get_component<Text>(eid);
+    static_assert(std::is_same_v<decltype(immutable_text), Text const&>);
+    static_assert(std::is_same_v<
+        decltype(const_world.get_component<Text>(eid)),
+        Text const&
+    >);
+    REQUIRE(immutable_text.data == "immutable");
 }
