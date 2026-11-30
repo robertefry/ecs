@@ -1,7 +1,7 @@
 
 #include <ecs/world.hh>
 
-#include <iostream>
+#include <print>
 #include <string>
 
 struct Name {
@@ -18,13 +18,17 @@ struct Velocity {
     int y;
 };
 
-int main() {
+int main()
+{
+    // Create the ECS world.
     ecs::world world;
 
+    // Create some entities.
     ecs::entity_t cat = world.spawn();
     ecs::entity_t dog = world.spawn();
     ecs::entity_t tree = world.spawn();
 
+    // Add some components to our entities.
     world.add_component<Name>(cat, Name{"Cat"});
     world.add_component<Name>(dog, Name{"Dog"});
     world.add_component<Name>(tree, Name{"Tree"});
@@ -37,24 +41,23 @@ int main() {
 
     world.add_component<Position>(tree, Position{20, 10});
 
-    std::cout << "Moving things:\n";
+    // Now lets run some systems.
+    std::println("Moving things:");
 
     for (int step = 1; step <= 3; ++step) {
-        std::cout << "Step " << step << ":\n";
+        std::println("Step {}", step);
 
         world.for_each([](ecs::entity_t, Name const& name, Position& position, Velocity const& velocity) {
             position.x += velocity.x;
             position.y += velocity.y;
-            std::cout << "  " << name.value << " is at "
-                      << position.x << ", " << position.y << '\n';
+            std::println("  {} is at ({},{})", name.value, position.x, position.y);
         });
     }
 
-    std::cout << "\nThe tree is stationary:\n";
+    std::println("The tree is stationary");
     world.for_each([](ecs::entity_t, Name const& name, Position const& position) {
         if (name.value == "Tree") {
-            std::cout << "  " << name.value << " stayed at "
-                      << position.x << ", " << position.y << '\n';
+            std::println("  {} stayed at ({},{})", name.value, position.x, position.y);
         }
     });
 }
