@@ -1,4 +1,4 @@
-#include <ecs/ecs.hh>
+#include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
 

@@ -1,5 +1,5 @@
 
-#include <ecs/ecs.hh>
+#include <ecs/world.hh>
 
 #include <iostream>
 #include <string>
