@@ -48,7 +48,7 @@ namespace ecs {
                 "take components by reference or by (copyable) value"
             );
             static_assert(
-                ecs::distinct_v<std::remove_cvref_t<Cs>...>,
+                ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
                 "a component type may only appear once in a query"
             );
             for (auto& arch : matches_) {
