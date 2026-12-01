@@ -94,7 +94,7 @@ namespace ecs {
             return entities_.size() - 1;
         }
 
-        auto erase(size_t index) -> std::optional<entity_t>
+        [[nodiscard]] auto erase(size_t index) -> std::optional<entity_t>
         {
             // NB: Returns the entity which was moved to this index.
             assert(index < size() && "out of range");
@@ -129,8 +129,6 @@ namespace ecs {
             }
             return entities_.size() - 1;
         }
-
-    private:
 
         template <typename... Ds>
         [[nodiscard]] bool is_adoptable(archetype const& source) const
