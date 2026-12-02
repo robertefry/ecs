@@ -16,6 +16,7 @@ namespace ecs {
 
     template <typename T>
     [[nodiscard]] consteval auto idof() noexcept -> type_id {
+        static_assert(std::is_same_v<T,std::remove_cvref_t<T>>);
         static constexpr char tag {};
         return type_id {&tag};
     }

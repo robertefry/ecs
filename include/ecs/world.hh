@@ -90,12 +90,14 @@ namespace ecs {
 
         template <typename C>
         [[nodiscard]] auto has_component(entity eid) const -> bool {
+            static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
             assert(is_spawned(eid) && "not a spawned entity");
             return locations_[eid].arch->has(idof<C>());
         }
 
         template <typename C>
         [[nodiscard]] auto get_component(entity eid) & -> C& {
+            static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");
             return locations_[eid].arch->get<C>(locations_[eid].row);
@@ -103,6 +105,7 @@ namespace ecs {
 
         template <typename C>
         [[nodiscard]] auto get_component(entity eid) const& -> C const& {
+            static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");
             return locations_[eid].arch->get<C>(locations_[eid].row);
@@ -117,6 +120,7 @@ namespace ecs {
         template <typename C, typename... Args>
         auto emplace_component(entity eid, Args&&... args) -> C&
         {
+            static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
             static_assert(std::is_constructible_v<C,Args...>);
             assert(is_spawned(eid) && "not a spawned entity");
             assert(not has_component<C>(eid) && "entity already has the component");
@@ -145,6 +149,7 @@ namespace ecs {
         template <typename C>
         void remove_component(entity eid)
         {
+            static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");
 
