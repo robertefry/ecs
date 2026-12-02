@@ -34,16 +34,17 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
     ecs::world world;
 
     std::vector<bool> spawned;
+    std::vector<ecs::entity> entities;
     std::vector<std::optional<FuzzPosition>> positions;
     std::vector<std::optional<FuzzVelocity>> velocities;
 
     for (int step = 0; step < operation_count; ++step) {
         auto const operation = random() % 5;
-        std::vector<size_t> active;
+        std::vector<ecs::entity> active;
 
         for (size_t eid = 0; eid < spawned.size(); ++eid) {
             if (spawned[eid]) {
-                active.push_back(eid);
+                active.push_back(entities[eid]);
             }
         }
 
@@ -71,24 +72,27 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                 );
             }
 
-            ecs::entity_t eid;
-            if (shape == 0) {
-                eid = world.spawn();
-            } else if (shape == 1) {
-                eid = world.spawn(*position);
-            } else if (shape == 2) {
-                eid = world.spawn(*velocity);
-            } else {
-                eid = world.spawn(*position, *velocity);
-            }
+            ecs::entity eid = [&]{
+                if (shape == 0) {
+                    return world.spawn();
+                } else if (shape == 1) {
+                    return world.spawn(*position);
+                } else if (shape == 2) {
+                    return world.spawn(*velocity);
+                } else {
+                    return world.spawn(*position, *velocity);
+                }
+            }();
 
-            REQUIRE(eid == spawned.size());
+            auto const index = static_cast<size_t>(eid);
+            REQUIRE(index == spawned.size());
             spawned.push_back(false);
+            entities.push_back(eid);
             positions.emplace_back();
             velocities.emplace_back();
-            spawned[eid] = true;
-            positions[eid] = position;
-            velocities[eid] = velocity;
+            spawned[index] = true;
+            positions[index] = position;
+            velocities[index] = velocity;
             break;
         }
         case 1: {
@@ -97,9 +101,10 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
             }
             auto const eid = active[random() % active.size()];
             world.despawn(eid);
-            spawned[eid] = false;
-            positions[eid].reset();
-            velocities[eid].reset();
+            auto const index = static_cast<size_t>(eid);
+            spawned[index] = false;
+            positions[index].reset();
+            velocities[index].reset();
             break;
         }
         case 2: {
@@ -107,13 +112,14 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                 break;
             }
             auto const eid = active[random() % active.size()];
-            if (not positions[eid]) {
+            auto const index = static_cast<size_t>(eid);
+            if (not positions[index]) {
                 FuzzPosition position{
                     static_cast<int>(random() % 2'000) - 1'000,
                     static_cast<int>(random() % 2'000) - 1'000,
                 };
                 world.insert_component(eid, position);
-                positions[eid] = position;
+                positions[index] = position;
             }
             break;
         }
@@ -122,13 +128,14 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                 break;
             }
             auto const eid = active[random() % active.size()];
-            if (not velocities[eid]) {
+            auto const index = static_cast<size_t>(eid);
+            if (not velocities[index]) {
                 FuzzVelocity velocity{
                     static_cast<float>(random() % 2'000) - 1'000.0f,
                     static_cast<float>(random() % 2'000) - 1'000.0f,
                 };
                 world.insert_component(eid, velocity);
-                velocities[eid] = velocity;
+                velocities[index] = velocity;
             }
             break;
         }
@@ -137,15 +144,16 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                 break;
             }
             auto const eid = active[random() % active.size()];
+            auto const index = static_cast<size_t>(eid);
             if (random() & 1) {
-                if (positions[eid]) {
+                if (positions[index]) {
                     world.remove_component<FuzzPosition>(eid);
-                    positions[eid].reset();
+                    positions[index].reset();
                 }
             } else {
-                if (velocities[eid]) {
+                if (velocities[index]) {
                     world.remove_component<FuzzVelocity>(eid);
-                    velocities[eid].reset();
+                    velocities[index].reset();
                 }
             }
             break;
@@ -153,48 +161,50 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
         }
 
         for (size_t eid = 0; eid < spawned.size(); ++eid) {
-            REQUIRE(world.is_spawned(eid) == spawned[eid]);
+            REQUIRE(world.is_spawned(entities[eid]) == spawned[eid]);
             if (spawned[eid]) {
-                REQUIRE(world.has_component<FuzzPosition>(eid) == positions[eid].has_value());
-                REQUIRE(world.has_component<FuzzVelocity>(eid) == velocities[eid].has_value());
+                REQUIRE(world.has_component<FuzzPosition>(entities[eid]) == positions[eid].has_value());
+                REQUIRE(world.has_component<FuzzVelocity>(entities[eid]) == velocities[eid].has_value());
 
                 if (positions[eid]) {
-                    REQUIRE(world.get_component<FuzzPosition>(eid) == *positions[eid]);
+                    REQUIRE(world.get_component<FuzzPosition>(entities[eid]) == *positions[eid]);
                 }
                 if (velocities[eid]) {
-                    REQUIRE(world.get_component<FuzzVelocity>(eid) == *velocities[eid]);
+                    REQUIRE(world.get_component<FuzzVelocity>(entities[eid]) == *velocities[eid]);
                 }
             }
         }
 
-        std::set<ecs::entity_t> queried_positions;
-        world.for_each([&](ecs::entity_t eid, FuzzPosition const& position) {
-            REQUIRE(spawned[eid]);
-            REQUIRE(positions[eid].has_value());
-            REQUIRE(position == *positions[eid]);
+        std::set<ecs::entity> queried_positions;
+        world.for_each([&](ecs::entity eid, FuzzPosition const& position) {
+            auto const index = static_cast<size_t>(eid);
+            REQUIRE(spawned[index]);
+            REQUIRE(positions[index].has_value());
+            REQUIRE(position == *positions[index]);
             queried_positions.insert(eid);
         });
 
-        std::set<ecs::entity_t> expected_positions;
+        std::set<ecs::entity> expected_positions;
         for (size_t eid = 0; eid < spawned.size(); ++eid) {
             if (positions[eid]) {
-                expected_positions.insert(eid);
+                expected_positions.insert(entities[eid]);
             }
         }
         REQUIRE(queried_positions == expected_positions);
 
-        std::set<ecs::entity_t> queried_both;
-        world.for_each([&](ecs::entity_t eid, FuzzPosition const& position, FuzzVelocity const& velocity) {
-            REQUIRE(spawned[eid]);
-            REQUIRE(positions[eid] == position);
-            REQUIRE(velocities[eid] == velocity);
+        std::set<ecs::entity> queried_both;
+        world.for_each([&](ecs::entity eid, FuzzPosition const& position, FuzzVelocity const& velocity) {
+            auto const index = static_cast<size_t>(eid);
+            REQUIRE(spawned[index]);
+            REQUIRE(positions[index] == position);
+            REQUIRE(velocities[index] == velocity);
             queried_both.insert(eid);
         });
 
-        std::set<ecs::entity_t> expected_both;
+        std::set<ecs::entity> expected_both;
         for (size_t eid = 0; eid < spawned.size(); ++eid) {
             if (positions[eid] and velocities[eid]) {
-                expected_both.insert(eid);
+                expected_both.insert(entities[eid]);
             }
         }
         REQUIRE(queried_both == expected_both);

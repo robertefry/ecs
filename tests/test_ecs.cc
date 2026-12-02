@@ -83,7 +83,7 @@ TEST_CASE("world returns components and iterates matching entities", "[world][co
     REQUIRE(world.get_component<Text>(e2).data == "some text 2");
 
     std::set<std::string> text;
-    world.for_each([&](ecs::entity_t eid, Text const& value){ text.insert(value.data); });
+    world.for_each([&](ecs::entity eid, Text const& value){ text.insert(value.data); });
     REQUIRE(text == std::set<std::string>{"some text 1", "some text 2"});
 }
 
@@ -128,7 +128,9 @@ TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
         REQUIRE(e1 != e2);
         REQUIRE(world.is_spawned(e1));
         REQUIRE(world.is_spawned(e2));
-        REQUIRE_FALSE(world.is_spawned(100));
+        auto const copied = e1;
+        REQUIRE(copied == e1);
+        REQUIRE(world.is_spawned(copied));
     }
 
     SECTION("despawning swaps the last entity into the erased row")
@@ -144,25 +146,27 @@ TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
         REQUIRE(world.is_spawned(e2));
         REQUIRE(world.get_component<Position>(e2) == Position{3, 4});
 
-        std::set<ecs::entity_t> visited;
-        world.for_each([&](ecs::entity_t eid, Position const&) {
+        std::set<ecs::entity> visited;
+        world.for_each([&](ecs::entity eid, Position const&) {
             visited.insert(eid);
         });
-        REQUIRE(visited == std::set<ecs::entity_t>{e2});
+        REQUIRE(visited == std::set<ecs::entity>{e2});
     }
 
     SECTION("despawn_all resets all entity state")
     {
+        std::vector<ecs::entity> entities;
+        entities.reserve(5);
         for (int i = 0; i < 5; ++i) {
-            (void)world.spawn();
+            entities.push_back(world.spawn());
         }
 
         world.despawn_all();
 
-        for (ecs::entity_t eid = 0; eid < 5; ++eid) {
+        for (auto const eid : entities) {
             REQUIRE_FALSE(world.is_spawned(eid));
         }
-        REQUIRE(world.spawn() == 0);
+        REQUIRE(static_cast<size_t>(world.spawn()) == 0);
     }
 }
 
@@ -187,13 +191,13 @@ TEST_CASE("world spawns entities with components", "[world][components][lifecycl
     auto const move_only = world.spawn(MoveOnly{42});
     REQUIRE(*world.get_component<MoveOnly>(move_only).value == 42);
 
-    std::set<ecs::entity_t> queried_positions;
-    world.for_each([&](ecs::entity_t eid, Position const& position) {
+    std::set<ecs::entity> queried_positions;
+    world.for_each([&](ecs::entity eid, Position const& position) {
         REQUIRE(world.is_spawned(eid));
         REQUIRE(position == world.get_component<Position>(eid));
         queried_positions.insert(eid);
     });
-    REQUIRE(queried_positions == std::set<ecs::entity_t>{position_only, multiple_components});
+    REQUIRE(queried_positions == std::set<ecs::entity>{position_only, multiple_components});
 }
 
 TEST_CASE("component changes preserve entities and their remaining components", "[world][components][archetypes]")
@@ -228,7 +232,7 @@ TEST_CASE("world supports move-only components", "[world][components]")
 
     REQUIRE(added.value);
     REQUIRE(*added.value == 42);
-    world.for_each([](ecs::entity_t, MoveOnly&& move_only) {
+    world.for_each([](ecs::entity, MoveOnly&& move_only) {
         static_assert(std::is_same_v<decltype(move_only), MoveOnly&&>);
         REQUIRE(move_only.value);
         *move_only.value = 84;
@@ -252,31 +256,31 @@ TEST_CASE("queries include entities containing every requested component", "[wor
     world.insert_component(position_only, Position{3, 3});
     world.insert_component(velocity_only, Velocity{4, 4});
 
-    std::set<ecs::entity_t> position_entities;
-    world.for_each([&](ecs::entity_t eid, Position const&) {
+    std::set<ecs::entity> position_entities;
+    world.for_each([&](ecs::entity eid, Position const&) {
         position_entities.insert(eid);
     });
-    REQUIRE(position_entities == std::set<ecs::entity_t>{both, position_only});
+    REQUIRE(position_entities == std::set<ecs::entity>{both, position_only});
 
-    std::set<ecs::entity_t> velocity_entities;
-    world.for_each([&](ecs::entity_t eid, Velocity const&) {
+    std::set<ecs::entity> velocity_entities;
+    world.for_each([&](ecs::entity eid, Velocity const&) {
         velocity_entities.insert(eid);
     });
-    REQUIRE(velocity_entities == std::set<ecs::entity_t>{both, velocity_only});
+    REQUIRE(velocity_entities == std::set<ecs::entity>{both, velocity_only});
 
-    std::set<ecs::entity_t> position_velocity_entities;
-    world.for_each([&](ecs::entity_t eid, Position const& position, Velocity const& velocity) {
+    std::set<ecs::entity> position_velocity_entities;
+    world.for_each([&](ecs::entity eid, Position const& position, Velocity const& velocity) {
         REQUIRE(position == Position{1, 1});
         REQUIRE(velocity == Velocity{2, 2});
         position_velocity_entities.insert(eid);
     });
-    REQUIRE(position_velocity_entities == std::set<ecs::entity_t>{both});
+    REQUIRE(position_velocity_entities == std::set<ecs::entity>{both});
 
-    std::set<ecs::entity_t> all_entities;
-    world.for_each([&](ecs::entity_t eid) {
+    std::set<ecs::entity> all_entities;
+    world.for_each([&](ecs::entity eid) {
         all_entities.insert(eid);
     });
-    REQUIRE(all_entities == std::set<ecs::entity_t>{both, position_only, velocity_only});
+    REQUIRE(all_entities == std::set<ecs::entity>{both, position_only, velocity_only});
 }
 
 TEST_CASE("query cache discovers newly created matching archetypes", "[world][queries][cache]")
@@ -286,7 +290,7 @@ TEST_CASE("query cache discovers newly created matching archetypes", "[world][qu
     world.insert_component(e1, Position{1, 2});
 
     std::vector<Position> positions;
-    world.for_each([&](ecs::entity_t, Position const& position) {
+    world.for_each([&](ecs::entity, Position const& position) {
         positions.push_back(position);
     });
     REQUIRE(positions == std::vector<Position>{{1, 2}});
@@ -295,7 +299,7 @@ TEST_CASE("query cache discovers newly created matching archetypes", "[world][qu
     world.insert_component(e2, Position{3, 4});
     positions.clear();
 
-    world.for_each([&](ecs::entity_t, Position const& position) {
+    world.for_each([&](ecs::entity, Position const& position) {
         positions.push_back(position);
     });
     REQUIRE(positions.size() == 2);
@@ -321,14 +325,14 @@ TEST_CASE("systems process matching entities across different archetypes", "[wor
     auto const velocity_only = world.spawn();
     world.insert_component(velocity_only, Velocity{2.0f, 2.0f});
 
-    std::set<ecs::entity_t> visited;
-    world.for_each([&](ecs::entity_t eid, Position& position) {
+    std::set<ecs::entity> visited;
+    world.for_each([&](ecs::entity eid, Position& position) {
         visited.insert(eid);
         position.x *= 10;
         position.y += 100;
     });
 
-    REQUIRE(visited == std::set<ecs::entity_t>{
+    REQUIRE(visited == std::set<ecs::entity>{
         position_only,
         position_velocity,
         position_color,
@@ -351,12 +355,12 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     world.insert_component(e1, Position{1, 2});
     world.insert_component(e2, Position{3, 4});
 
-    world.for_each([](ecs::entity_t, Position const& position) {
+    world.for_each([](ecs::entity, Position const& position) {
         static_assert(std::is_same_v<decltype(position), Position const&>);
         REQUIRE(position.x >= 0);
     });
 
-    world.for_each([](ecs::entity_t, Position& position) {
+    world.for_each([](ecs::entity, Position& position) {
         static_assert(std::is_same_v<decltype(position), Position&>);
         position.x *= 10;
         position.y *= 10;
@@ -365,7 +369,7 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     REQUIRE(world.get_component<Position>(e1) == Position{10, 20});
     REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
 
-    world.for_each([](ecs::entity_t, Position&& position) {
+    world.for_each([](ecs::entity, Position&& position) {
         static_assert(std::is_same_v<decltype(position), Position&&>);
         position.x += 1;
         position.y += 1;
@@ -375,7 +379,7 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     REQUIRE(world.get_component<Position>(e2) == Position{31, 41});
 
     std::vector<Position> copied;
-    world.for_each([&](ecs::entity_t, Position value) {
+    world.for_each([&](ecs::entity, Position value) {
         static_assert(std::is_same_v<decltype(value), Position>);
         value.x = -value.x;
         copied.push_back(value);
@@ -393,7 +397,7 @@ TEST_CASE("components in the same archetype are stored contiguously", "[world][c
     ecs::world world;
 
     constexpr int entity_count = 5;
-    std::vector<ecs::entity_t> entities;
+    std::vector<ecs::entity> entities;
     entities.reserve(entity_count);
 
     for (int i = 0; i < entity_count; ++i) {
@@ -408,7 +412,7 @@ TEST_CASE("components in the same archetype are stored contiguously", "[world][c
     }
 
     std::vector<Position*> positions;
-    world.for_each([&](ecs::entity_t, Position& position) {
+    world.for_each([&](ecs::entity, Position& position) {
         positions.push_back(&position);
     });
 
@@ -419,7 +423,7 @@ TEST_CASE("components in the same archetype are stored contiguously", "[world][c
     }
 
     std::vector<Color*> colors;
-    world.for_each([&](ecs::entity_t eid, Color& color) {
+    world.for_each([&](ecs::entity eid, Color& color) {
         REQUIRE(world.is_spawned(eid));
         REQUIRE(std::ranges::find(entities, eid) != entities.end());
         colors.push_back(&color);

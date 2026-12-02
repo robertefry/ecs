@@ -22,8 +22,8 @@ namespace ecs {
 
     class archetype {
 
-        type_set              types_;
-        std::vector<entity_t> entities_;
+        type_set            types_;
+        std::vector<entity> entities_;
 
         using pool_map = std::flat_map<type_id,std::unique_ptr<pool>>;
         pool_map pools_;
@@ -47,7 +47,7 @@ namespace ecs {
             return entities_.size();
         }
 
-        [[nodiscard]] auto entity_at(size_t index) const -> entity_t {
+        [[nodiscard]] auto entity_at(size_t index) const -> entity {
             assert(index < size() && "out of range");
             return entities_[index];
         }
@@ -84,26 +84,25 @@ namespace ecs {
         }
 
         template <typename... Cs>
-        [[nodiscard]] auto insert(entity_t entity, Cs&&... components) -> size_t {
+        [[nodiscard]] auto insert(entity eid, Cs&&... components) -> size_t {
             assert(
                 (type_set{idof<std::remove_cvref_t<Cs>>()...} == types_)
                 && "components must be exactly this archetype's type set"
             );
-            entities_.push_back(entity);
+            entities_.push_back(eid);
             (pool_of<std::remove_cvref_t<Cs>>().data.push_back(std::forward<Cs>(components)), ...);
             return entities_.size() - 1;
         }
 
-        [[nodiscard]] auto erase(size_t index) -> std::optional<entity_t>
+        [[nodiscard]] auto erase(size_t index) -> std::optional<entity>
         {
-            // NB: Returns the entity which was moved to this index.
             assert(index < size() && "out of range");
 
             for (auto&& [type, pool] : pools_) {
                 pool->swap_pop(index);
             }
 
-            std::optional<entity_t> moved;
+            std::optional<entity> moved;
 
             if (index + 1 < entities_.size()) {
                 entities_[index] = entities_.back();
@@ -115,13 +114,13 @@ namespace ecs {
         }
 
         template <typename... Ds>
-        [[nodiscard]] auto adopt(entity_t entity, archetype& source, size_t index, Ds&&... components) -> size_t
+        [[nodiscard]] auto adopt(entity eid, archetype& source, size_t index, Ds&&... components) -> size_t
         {
             assert(&source != this && "cannot adopt from itself");
             assert(is_adoptable<Ds...>(source) && "cannot adopt the given components");
-            assert(source.entity_at(index) == entity && "archetype does not hold this entity");
+            assert(source.entity_at(index) == eid && "archetype does not hold this entity");
 
-            entities_.push_back(entity);
+            entities_.push_back(eid);
             (pool_of<std::remove_cvref_t<Ds>>().data.push_back(std::forward<Ds>(components)), ...);
 
             for (auto&& [type, pool] : pools_) if (source.has(type)) {

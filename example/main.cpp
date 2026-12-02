@@ -24,9 +24,9 @@ int main()
     ecs::world world;
 
     // Create some entities.
-    ecs::entity_t cat = world.spawn();
-    ecs::entity_t dog = world.spawn();
-    ecs::entity_t tree = world.spawn();
+    ecs::entity cat = world.spawn();
+    ecs::entity dog = world.spawn();
+    ecs::entity tree = world.spawn();
 
     // Add some components to our entities.
     world.insert_component(cat, Name{"Cat"});
@@ -47,7 +47,7 @@ int main()
     for (int step = 1; step <= 3; ++step) {
         std::println("Step {}", step);
 
-        world.for_each([](ecs::entity_t, Name const& name, Position& position, Velocity const& velocity) {
+        world.for_each([](ecs::entity, Name const& name, Position& position, Velocity const& velocity) {
             position.x += velocity.x;
             position.y += velocity.y;
             std::println("  {} is at ({},{})", name.value, position.x, position.y);
@@ -55,7 +55,7 @@ int main()
     }
 
     std::println("The tree is stationary");
-    world.for_each([](ecs::entity_t, Name const& name, Position const& position) {
+    world.for_each([](ecs::entity, Name const& name, Position const& position) {
         if (name.value == "Tree") {
             std::println("  {} stayed at ({},{})", name.value, position.x, position.y);
         }

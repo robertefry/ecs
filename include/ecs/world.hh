@@ -49,19 +49,19 @@ namespace ecs {
 
         explicit world() = default;
 
-        [[nodiscard]] auto is_spawned(entity_t eid) const -> bool {
-            return eid < locations_.size() and locations_[eid].arch != nullptr;
+        [[nodiscard]] auto is_spawned(entity eid) const -> bool {
+            return static_cast<size_t>(eid) < locations_.size() and locations_[eid].arch != nullptr;
         }
 
         template <typename... Cs>
-        [[nodiscard]] auto spawn(Cs&&... components) -> entity_t {
+        [[nodiscard]] auto spawn(Cs&&... components) -> entity {
             static_assert(
                 ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
                 "each component type may only appear once"
             );
             (register_component<std::remove_cvref_t<Cs>>(), ...);
 
-            auto eid = locations_.size();
+            entity eid = locations_.size();
             locations_.emplace_back();
 
             auto root = &archetype_for(type_set{idof<std::remove_cvref_t<Cs>>()...});
@@ -71,7 +71,7 @@ namespace ecs {
             return eid;
         }
 
-        void despawn(entity_t eid) {
+        void despawn(entity eid) {
             assert(is_spawned(eid) && "not a spawned entity");
 
             auto const moved = locations_[eid].arch->erase(locations_[eid].row);
@@ -86,33 +86,33 @@ namespace ecs {
         }
 
         template <typename C>
-        [[nodiscard]] auto has_component(entity_t eid) const -> bool {
+        [[nodiscard]] auto has_component(entity eid) const -> bool {
             assert(is_spawned(eid) && "not a spawned entity");
             return locations_[eid].arch->has(idof<C>());
         }
 
         template <typename C>
-        [[nodiscard]] auto get_component(entity_t eid) & -> C& {
+        [[nodiscard]] auto get_component(entity eid) & -> C& {
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");
             return locations_[eid].arch->get<C>(locations_[eid].row);
         }
 
         template <typename C>
-        [[nodiscard]] auto get_component(entity_t eid) const& -> C const& {
+        [[nodiscard]] auto get_component(entity eid) const& -> C const& {
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");
             return locations_[eid].arch->get<C>(locations_[eid].row);
         }
 
         template <typename C>
-        auto insert_component(entity_t eid, C&& component) -> std::remove_cvref_t<C>& {
+        auto insert_component(entity eid, C&& component) -> std::remove_cvref_t<C>& {
             using component_type = std::remove_cvref_t<C>;
             return emplace_component<component_type>(eid, std::forward<C>(component));
         }
 
         template <typename C, typename... Args>
-        auto emplace_component(entity_t eid, Args&&... args) -> C&
+        auto emplace_component(entity eid, Args&&... args) -> C&
         {
             static_assert(std::is_constructible_v<C,Args...>);
             assert(is_spawned(eid) && "not a spawned entity");
@@ -140,7 +140,7 @@ namespace ecs {
         }
 
         template <typename C>
-        void remove_component(entity_t eid)
+        void remove_component(entity eid)
         {
             assert(is_spawned(eid) && "not a spawned entity");
             assert(has_component<C>(eid) && "entity does not have the component");

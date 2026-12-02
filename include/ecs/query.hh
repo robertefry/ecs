@@ -41,7 +41,7 @@ namespace ecs {
 
         template <typename F, typename... Cs>
         void for_each_as(
-            F&& func, std::type_identity<std::function<void(entity_t, Cs...)>>
+            F&& func, std::type_identity<std::function<void(entity, Cs...)>>
         ) {
             static_assert(
                 ((std::is_reference_v<Cs> or std::is_copy_constructible_v<Cs>) and ...),
