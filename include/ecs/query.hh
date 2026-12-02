@@ -49,7 +49,7 @@ namespace ecs {
             );
             static_assert(
                 ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
-                "a component type may only appear once in a query"
+                "each component type may only appear once"
             );
             for (auto& arch : matches_) {
                 assert((arch->has<std::remove_cvref_t<Cs>>() and ...) && "invalid query match");

@@ -53,11 +53,21 @@ namespace ecs {
             return eid < locations_.size() and locations_[eid].arch != nullptr;
         }
 
-        [[nodiscard]] auto spawn() -> entity_t {
+        template <typename... Cs>
+        [[nodiscard]] auto spawn(Cs&&... components) -> entity_t {
+            static_assert(
+                ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
+                "each component type may only appear once"
+            );
+            (register_component<std::remove_cvref_t<Cs>>(), ...);
+
             auto eid = locations_.size();
             locations_.emplace_back();
-            auto root = &archetype_for(type_set{});
-            locations_[eid] = location{ root, root->insert(eid) };
+
+            auto root = &archetype_for(type_set{idof<std::remove_cvref_t<Cs>>()...});
+            locations_[eid] = location{
+                root, root->insert(eid, std::forward<Cs>(components)...)
+            };
             return eid;
         }
 

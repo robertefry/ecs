@@ -166,6 +166,36 @@ TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
     }
 }
 
+TEST_CASE("world spawns entities with components", "[world][components][lifecycle]")
+{
+    ecs::world world;
+
+    Position source{1, 2};
+    auto const position_only = world.spawn(source);
+    REQUIRE(world.get_component<Position>(position_only) == Position{1, 2});
+
+    source.x = 3;
+    REQUIRE(world.get_component<Position>(position_only) == Position{1, 2});
+
+    auto const multiple_components = world.spawn(
+        Position{4, 5}, Velocity{1.5f, -2.5f}, Text{"spawned"}
+    );
+    REQUIRE(world.get_component<Position>(multiple_components) == Position{4, 5});
+    REQUIRE(world.get_component<Velocity>(multiple_components) == Velocity{1.5f, -2.5f});
+    REQUIRE(world.get_component<Text>(multiple_components).data == "spawned");
+
+    auto const move_only = world.spawn(MoveOnly{42});
+    REQUIRE(*world.get_component<MoveOnly>(move_only).value == 42);
+
+    std::set<ecs::entity_t> queried_positions;
+    world.for_each([&](ecs::entity_t eid, Position const& position) {
+        REQUIRE(world.is_spawned(eid));
+        REQUIRE(position == world.get_component<Position>(eid));
+        queried_positions.insert(eid);
+    });
+    REQUIRE(queried_positions == std::set<ecs::entity_t>{position_only, multiple_components});
+}
+
 TEST_CASE("component changes preserve entities and their remaining components", "[world][components][archetypes]")
 {
     ecs::world world;

@@ -54,13 +54,41 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
             if (active.size() == active_entity_limit) {
                 break;
             }
-            auto eid = world.spawn();
-            if (eid == spawned.size()) {
-                spawned.push_back(false);
-                positions.emplace_back();
-                velocities.emplace_back();
+
+            auto const shape = random() % 4;
+            std::optional<FuzzPosition> position;
+            std::optional<FuzzVelocity> velocity;
+            if (shape == 1 or shape == 3) {
+                position.emplace(
+                    static_cast<int>(random() % 2'000) - 1'000,
+                    static_cast<int>(random() % 2'000) - 1'000
+                );
             }
+            if (shape == 2 or shape == 3) {
+                velocity.emplace(
+                    static_cast<float>(random() % 2'000) - 1'000.0f,
+                    static_cast<float>(random() % 2'000) - 1'000.0f
+                );
+            }
+
+            ecs::entity_t eid;
+            if (shape == 0) {
+                eid = world.spawn();
+            } else if (shape == 1) {
+                eid = world.spawn(*position);
+            } else if (shape == 2) {
+                eid = world.spawn(*velocity);
+            } else {
+                eid = world.spawn(*position, *velocity);
+            }
+
+            REQUIRE(eid == spawned.size());
+            spawned.push_back(false);
+            positions.emplace_back();
+            velocities.emplace_back();
             spawned[eid] = true;
+            positions[eid] = position;
+            velocities[eid] = velocity;
             break;
         }
         case 1: {
@@ -154,5 +182,21 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
             }
         }
         REQUIRE(queried_positions == expected_positions);
+
+        std::set<ecs::entity_t> queried_both;
+        world.for_each([&](ecs::entity_t eid, FuzzPosition const& position, FuzzVelocity const& velocity) {
+            REQUIRE(spawned[eid]);
+            REQUIRE(positions[eid] == position);
+            REQUIRE(velocities[eid] == velocity);
+            queried_both.insert(eid);
+        });
+
+        std::set<ecs::entity_t> expected_both;
+        for (size_t eid = 0; eid < spawned.size(); ++eid) {
+            if (positions[eid] and velocities[eid]) {
+                expected_both.insert(eid);
+            }
+        }
+        REQUIRE(queried_both == expected_both);
     }
 }
