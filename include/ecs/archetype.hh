@@ -22,8 +22,7 @@ namespace ecs {
 
     class archetype {
 
-        type_set            types_;
-        std::vector<entity> entities_;
+        type_set types_;
 
         using pool_map = std::flat_map<type_id,std::unique_ptr<pool>>;
         pool_map pools_;
@@ -33,6 +32,8 @@ namespace ecs {
         explicit archetype(type_set types)
             : types_{std::move(types)}
         {
+            assert(types_.contains(idof<entity>()) && "entity not in the type set");
+
             for (type_id type : types_) {
                 assert(factories().contains(type) && "unregistered component");
                 pools_.try_emplace(type, factories()[type]());
@@ -44,12 +45,12 @@ namespace ecs {
         }
 
         [[nodiscard]] auto size() const -> size_t {
-            return entities_.size();
+            return pool_of<entity>().data.size();
         }
 
         [[nodiscard]] auto entity_at(size_t index) const -> entity {
             assert(index < size() && "out of range");
-            return entities_[index];
+            return pool_of<entity>().data[index];
         }
 
         [[nodiscard]] auto has(type_id type) const -> bool {
@@ -86,12 +87,12 @@ namespace ecs {
         template <typename... Cs>
         [[nodiscard]] auto insert(entity eid, Cs&&... components) -> size_t {
             assert(
-                (type_set{idof<std::remove_cvref_t<Cs>>()...} == types_)
+                (type_set{idof<entity>(), idof<std::remove_cvref_t<Cs>>()...} == types_)
                 && "components must be exactly this archetype's type set"
             );
-            entities_.push_back(eid);
             (pool_of<std::remove_cvref_t<Cs>>().data.push_back(std::forward<Cs>(components)), ...);
-            return entities_.size() - 1;
+            pool_of<entity>().data.push_back(eid);
+            return size()-1;
         }
 
         [[nodiscard]] auto erase(size_t index) -> std::optional<entity>
@@ -102,15 +103,8 @@ namespace ecs {
                 pool->swap_pop(index);
             }
 
-            std::optional<entity> moved;
-
-            if (index + 1 < entities_.size()) {
-                entities_[index] = entities_.back();
-                moved = entities_[index];
-            }
-            entities_.pop_back();
-
-            return moved;
+            return (index == size())
+                ? std::nullopt : std::optional{ get<entity>(index) };
         }
 
         template <typename... Ds>
@@ -120,13 +114,12 @@ namespace ecs {
             assert(is_adoptable<Ds...>(source) && "cannot adopt the given components");
             assert(source.entity_at(index) == eid && "archetype does not hold this entity");
 
-            entities_.push_back(eid);
             (pool_of<std::remove_cvref_t<Ds>>().data.push_back(std::forward<Ds>(components)), ...);
 
             for (auto&& [type, pool] : pools_) if (source.has(type)) {
                 pool->move_from(*source.pools_.at(type), index);
             }
-            return entities_.size() - 1;
+            return size() - 1;
         }
 
         template <typename... Ds>

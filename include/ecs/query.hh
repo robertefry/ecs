@@ -41,7 +41,7 @@ namespace ecs {
 
         template <typename F, typename... Cs>
         void for_each_as(
-            F&& func, std::type_identity<std::function<void(entity, Cs...)>>
+            F&& func, std::type_identity<std::function<void(Cs...)>>
         ) {
             static_assert(
                 ((std::is_reference_v<Cs> or std::is_copy_constructible_v<Cs>) and ...),
@@ -56,7 +56,7 @@ namespace ecs {
 
                 [&](std::span<std::remove_cvref_t<Cs>>... data) {
                     for (size_t index = 0; index < arch->size(); ++index) {
-                        func(arch->entity_at(index), static_cast<Cs>(data[index])...);
+                        func(static_cast<Cs>(data[index])...);
                     }
                 }(arch->span<std::remove_cvref_t<Cs>>()...);
             }

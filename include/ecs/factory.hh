@@ -2,6 +2,7 @@
 #ifndef ECS_FACTORY_HH
 #define ECS_FACTORY_HH
 
+#include "entity.hh"
 #include "type_id.hh"
 #include "pool.hh"
 
@@ -13,7 +14,9 @@ namespace ecs {
     using factory = std::unique_ptr<T>(*)();
 
     [[nodiscard]] inline auto factories() -> auto& {
-        static std::unordered_map<type_id,factory<pool>> factory_map {};
+        static std::unordered_map<type_id,factory<pool>> factory_map {
+            {idof<entity>(), make_pool<entity>}
+        };
         return factory_map;
     }
 

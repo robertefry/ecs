@@ -47,7 +47,7 @@ int main()
     for (int step = 1; step <= 3; ++step) {
         std::println("Step {}", step);
 
-        world.for_each([](ecs::entity, Name const& name, Position& position, Velocity const& velocity) {
+        world.for_each([](Name const& name, Position& position, Velocity const& velocity) {
             position.x += velocity.x;
             position.y += velocity.y;
             std::println("  {} is at ({},{})", name.value, position.x, position.y);
@@ -55,8 +55,8 @@ int main()
     }
 
     std::println("The tree is stationary");
-    world.for_each([](ecs::entity, Name const& name, Position const& position) {
-        if (name.value == "Tree") {
+    world.for_each([=](ecs::entity eid, Name const& name, Position const& position) {
+        if (eid == tree) {
             std::println("  {} stayed at ({},{})", name.value, position.x, position.y);
         }
     });

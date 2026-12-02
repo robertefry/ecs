@@ -64,7 +64,9 @@ namespace ecs {
             entity eid = locations_.size();
             locations_.emplace_back();
 
-            auto root = &archetype_for(type_set{idof<std::remove_cvref_t<Cs>>()...});
+            auto root = &archetype_for(type_set{
+                idof<entity>(), idof<std::remove_cvref_t<Cs>>()...
+            });
             locations_[eid] = location{
                 root, root->insert(eid, std::forward<Cs>(components)...)
             };
