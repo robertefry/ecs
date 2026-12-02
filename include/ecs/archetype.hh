@@ -46,11 +46,6 @@ namespace ecs {
             return pool_of<entity>().data.size();
         }
 
-        [[nodiscard]] auto entity_at(size_t index) const -> entity {
-            assert(index < size() && "out of range");
-            return pool_of<entity>().data[index];
-        }
-
         [[nodiscard]] auto has(type_id type) const -> bool {
             return types_.contains(type);
         }
@@ -110,7 +105,8 @@ namespace ecs {
         {
             assert(&source != this && "cannot adopt from itself");
             assert(is_adoptable<Ds...>(source) && "cannot adopt the given components");
-            assert(source.entity_at(index) == eid && "archetype does not hold this entity");
+            assert(index < source.size() && "out of range");
+            assert(source.pool_of<entity>().data[index] == eid && "archetype does not hold this entity");
 
             (pool_of<std::remove_cvref_t<Ds>>().data.push_back(std::forward<Ds>(components)), ...);
 
