@@ -392,6 +392,48 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     REQUIRE(world.get_component<Position>(e2) == Position{31, 41});
 }
 
+TEST_CASE("systems accept copied components and archetype filters", "[world][systems][params]")
+{
+    ecs::world world;
+    auto const matching = world.spawn(Position{1, 2}, Velocity{3.0f, 4.0f});
+    auto const missing_velocity = world.spawn(Position{5, 6});
+    auto const missing_position = world.spawn(Velocity{7.0f, 8.0f});
+
+    std::set<ecs::entity> visited;
+    world.for_each([&](ecs::entity eid, Position position, ecs::with<Velocity>) {
+        static_assert(std::is_same_v<decltype(position), Position>);
+        visited.insert(eid);
+        position.x = 100;
+    });
+
+    REQUIRE(visited == std::set<ecs::entity>{matching});
+    REQUIRE(world.get_component<Position>(matching) == Position{1, 2});
+    REQUIRE(world.get_component<Position>(missing_velocity) == Position{5, 6});
+    REQUIRE(world.get_component<Velocity>(missing_position) == Velocity{7.0f, 8.0f});
+}
+
+TEST_CASE("systems support without parameters", "[world][systems][params]")
+{
+    ecs::world world;
+    auto const position_velocity = world.spawn(Position{1, 2}, Velocity{3.0f, 4.0f});
+    auto const position_only = world.spawn(Position{5, 6});
+
+    std::set<ecs::entity> with_velocity;
+    world.for_each([&](ecs::entity eid, Position const&, ecs::with<Velocity>) {
+        with_velocity.insert(eid);
+    });
+    REQUIRE(with_velocity == std::set<ecs::entity>{position_velocity});
+
+    std::set<ecs::entity> without_velocity;
+    world.for_each([&](ecs::entity eid, Position& position, ecs::without<Velocity>) {
+        without_velocity.insert(eid);
+        ++position.x;
+    });
+    REQUIRE(without_velocity == std::set<ecs::entity>{position_only});
+    REQUIRE(world.get_component<Position>(position_only) == Position{6, 6});
+    REQUIRE(world.get_component<Position>(position_velocity) == Position{1, 2});
+}
+
 TEST_CASE("components in the same archetype are stored contiguously", "[world][components][storage]")
 {
     ecs::world world;

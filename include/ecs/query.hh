@@ -4,6 +4,8 @@
 
 #include "ecs/type_set.hh"
 #include "ecs/archetype.hh"
+#include "ecs/query_spec.hh"
+#include "ecs/params.hh"
 
 #include <cassert>
 #include <cstddef>
@@ -19,15 +21,15 @@ namespace ecs {
     class query {
         friend class world;
 
-        type_set                types_;
-        std::vector<archetype*> matches_;
-        size_t                  scanned_;
+        query_spec spec_;
+
+        std::vector<archetype*> matches_{};
+        size_t scanned_ = 0;
 
     public:
 
-        explicit query(type_set types)
-            : types_{std::move(types)}
-            , scanned_{0}
+        explicit query(query_spec spec)
+            : spec_{std::move(spec)}
         {}
 
         template <typename F>
@@ -39,41 +41,44 @@ namespace ecs {
 
     private:
 
-        template <typename F, typename... Cs>
+        template <typename F, typename... Args>
         void for_each_as(
-            F&& func, std::type_identity<std::function<void(Cs...)>>
+            F&& func, std::type_identity<std::function<void(Args...)>>
         ) {
             static_assert(
-                ((std::is_reference_v<Cs> or std::is_copy_constructible_v<Cs>) and ...),
+                ((std::is_reference_v<Args> or std::is_copy_constructible_v<Args>) and ...),
                 "take components by reference or by (copyable) value"
             );
             static_assert(
-                ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
+                ecs::is_distinct_type_ids(param_traits<Args>::param_id()...),
                 "each component type may only appear once"
             );
-            for (auto& arch : matches_) {
-                assert((arch->has<std::remove_cvref_t<Cs>>() and ...) && "invalid query match");
-
-                [&](std::span<std::remove_cvref_t<Cs>>... data) {
-                    for (size_t index = 0; index < arch->size(); ++index) {
-                        func(static_cast<Cs>(data[index])...);
-                    }
-                }(arch->span<std::remove_cvref_t<Cs>>()...);
-            }
+            for (auto& arch : matches_) [&](auto... fetchers) {
+                for (size_t index = 0; index < arch->size(); ++index) {
+                    func(fetchers(index)...);
+                }
+            }(param_traits<Args>::fetch(*arch)...);
         }
 
-        void continue_scan(std::span<archetype* const> created)
+        void continue_scan(std::span<archetype* const> creation_order)
         {
-            assert(scanned_ <= created.size() && "shrunk creation order");
+            assert(scanned_ <= creation_order.size() && "shrunk creation order");
 
-            for (; scanned_ < created.size(); ++scanned_)
+            for (; scanned_ < creation_order.size(); ++scanned_)
             {
-                auto const includes = std::ranges::includes(
-                    created[scanned_]->types(), types_
-                );
-                if (includes) {
-                    matches_.push_back(created[scanned_]);
+                if (not std::ranges::all_of(spec_.included, [&](type_id id){
+                    return creation_order[scanned_]->has(id);
+                })) {
+                    continue;
                 }
+
+                if (not std::ranges::none_of(spec_.excluded, [&](type_id id){
+                    return creation_order[scanned_]->has(id);
+                })) {
+                    continue;
+                }
+
+                matches_.push_back(creation_order[scanned_]);
             }
         }
 

@@ -16,16 +16,6 @@
 
 namespace ecs {
 
-    template <typename Signature>
-    struct component_types;
-
-    template <typename R, typename E, typename... Cs>
-    struct component_types<std::function<R(E, Cs...)>> {
-        [[nodiscard]] static auto make() -> type_set {
-            return type_set{idof<std::remove_cvref_t<Cs>>()...};
-        }
-    };
-
     class world {
 
         using archetype_map = std::unordered_map<type_set,std::unique_ptr<archetype>>;
@@ -33,7 +23,7 @@ namespace ecs {
 
         std::vector<archetype*> creation_order_;
 
-        using query_map = std::unordered_map<type_set,query>;
+        using query_map = std::unordered_map<query_spec,query>;
         query_map queries_;
 
         struct location {
@@ -56,7 +46,7 @@ namespace ecs {
         template <typename... Cs>
         [[nodiscard]] auto spawn(Cs&&... components) -> entity {
             static_assert(
-                ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
+                ecs::is_distinct_type_ids(idof<std::remove_cvref_t<Cs>>()...),
                 "each component type may only appear once"
             );
             register_pool<entity>();
@@ -171,8 +161,8 @@ namespace ecs {
 
         template <typename F>
         void for_each(F&& func) {
-            auto types = component_types<decltype(std::function{func})>::make();
-            auto& query = queries_.try_emplace(types, types).first->second;
+            auto spec = function_query_spec<decltype(std::function{func})>{};
+            auto& query = queries_.try_emplace(spec,spec).first->second;
             query.continue_scan(creation_order_);
             query.for_each(func);
         }

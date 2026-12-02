@@ -11,15 +11,18 @@
 namespace ecs {
 
     template <typename... Ts>
-    struct is_distinct_pack : std::true_type {};
-
-    template <typename T, typename... Ts>
-    struct is_distinct_pack<T, Ts...> : std::bool_constant<
-        (not std::is_same_v<T, Ts> and ...) and is_distinct_pack<Ts...>::value
-    > {};
-
-    template <typename... Ts>
-    inline constexpr bool is_distinct_pack_v = is_distinct_pack<Ts...>::value;
+    [[nodiscard]] consteval auto is_distinct_type_ids(Ts... ids) -> bool {
+        static_assert((std::is_same_v<Ts,type_id> and ...));
+        if constexpr (sizeof...(Ts) < 2) {
+            return true;
+        } else {
+            return []<typename First, typename... Others>(
+                First first, Others... others
+            ) consteval {
+                return ((first != others) and ...) and is_distinct_type_ids(others...);
+            }(ids...);
+        }
+    }
 
     using type_set = std::flat_set<type_id>;
 
