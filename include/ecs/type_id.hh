@@ -2,7 +2,7 @@
 #ifndef ECS_TYPE_ID_HH
 #define ECS_TYPE_ID_HH
 
-#include <functional>
+#include "ecs/hash.hh"
 
 namespace ecs {
 
@@ -24,8 +24,8 @@ namespace ecs {
 
 template <>
 struct std::hash<ecs::type_id> {
-    [[nodiscard]] auto operator()(ecs::type_id id) const noexcept -> size_t {
-        return std::hash<decltype(id.tag_)>{}(id.tag_);
+    [[nodiscard]] constexpr auto operator()(ecs::type_id id) const noexcept -> size_t {
+        return ecs::hasher{}.combine(id.tag_).value();
     }
 };
 

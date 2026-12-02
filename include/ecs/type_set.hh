@@ -3,6 +3,7 @@
 #define ECS_TYPE_SET_HH
 
 #include "ecs/type_id.hh"
+#include "ecs/hash.hh"
 
 #include <flat_set>
 #include <type_traits>
@@ -26,14 +27,10 @@ namespace ecs {
 
 template <>
 struct std::hash<ecs::type_set> {
-    [[nodiscard]] auto operator()(ecs::type_set types) const noexcept -> size_t {
-        size_t value = types.size();
-        for (ecs::type_id type : types) {
-            value ^= std::hash<ecs::type_id>{}(type) + 0x9e3779b97f4a7c15;
-            value *= 0xbf58476d1ce4e5b9;
-            value ^= value >> 31;
-        }
-        return value;
+    [[nodiscard]] constexpr auto operator()(ecs::type_set const& types) const noexcept -> size_t {
+        auto hasher = ecs::hasher{};
+        for (ecs::type_id type : types) { hasher.combine(type); }
+        return hasher.value();
     }
 };
 
