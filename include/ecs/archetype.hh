@@ -6,7 +6,6 @@
 #include "ecs/type_set.hh"
 #include "ecs/entity.hh"
 #include "ecs/pool.hh"
-#include "ecs/factory.hh"
 
 #include <cstddef>
 #include <cassert>
@@ -32,11 +31,10 @@ namespace ecs {
         explicit archetype(type_set types)
             : types_{std::move(types)}
         {
-            assert(types_.contains(idof<entity>()) && "entity not in the type set");
+            assert(types_.contains(idof<entity>()) && "entity not in the component set");
 
             for (type_id type : types_) {
-                assert(factories().contains(type) && "unregistered component");
-                pools_.try_emplace(type, factories()[type]());
+                pools_.try_emplace(type, make_pool(type));
             }
         }
 

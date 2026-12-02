@@ -59,7 +59,8 @@ namespace ecs {
                 ecs::is_distinct_pack_v<std::remove_cvref_t<Cs>...>,
                 "each component type may only appear once"
             );
-            (register_component<std::remove_cvref_t<Cs>>(), ...);
+            register_pool<entity>();
+            (register_pool<std::remove_cvref_t<Cs>>(), ...);
 
             entity eid = locations_.size();
             locations_.emplace_back();
@@ -120,7 +121,7 @@ namespace ecs {
             assert(is_spawned(eid) && "not a spawned entity");
             assert(not has_component<C>(eid) && "entity already has the component");
 
-            register_component<C>();
+            register_pool<C>();
 
             auto types = locations_[eid].arch->types();
             types.insert(idof<C>());

@@ -14,11 +14,19 @@ namespace ecs {
         virtual ~pool() = default;
         virtual void swap_pop(size_t index) = 0;
         virtual void move_from(pool& source, size_t index) = 0;
+
+    private:
+        template <typename C> friend void register_pool();
+        friend auto make_pool(type_id) -> std::unique_ptr<pool>;
+
+        using pool_factory = std::function<std::unique_ptr<pool>()>;
+        static inline std::unordered_map<type_id,pool_factory> s_pool_factory_map_{};
     };
 
     template <typename C>
     struct pool_impl final : public pool {
 
+        static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
         std::vector<C> data;
 
         void swap_pop(size_t index) override {
@@ -35,9 +43,16 @@ namespace ecs {
 
     };
 
-    template <typename C>
-    [[nodiscard]] auto make_pool() -> std::unique_ptr<pool> {
-        return std::make_unique<pool_impl<C>>();
+    template <typename C> void register_pool() {
+        static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
+        pool::s_pool_factory_map_.try_emplace(idof<C>(),[]{
+            return std::make_unique<pool_impl<C>>();
+        });
+    }
+
+    [[nodiscard]] inline auto make_pool(type_id type) -> std::unique_ptr<pool> {
+        assert(pool::s_pool_factory_map_.contains(type) && "unregistered pool");
+        return pool::s_pool_factory_map_[type]();
     }
 
 } // namespace ecs
