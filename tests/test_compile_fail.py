@@ -24,7 +24,7 @@ cases = {
             ecs::world world;
             world.spawn(static_cast<PointerComponent*>(nullptr));
         }
-    """, "pointer components are disallowed"),
+    """, "pointers are reserved for optional access"),
     "insert_component": ("""
         #include <ecs/world.hh>
         struct PointerComponent {};
@@ -33,7 +33,7 @@ cases = {
             auto const entity = world.spawn();
             world.insert_component(entity, new PointerComponent{});
         }
-    """, "pointer components are disallowed"),
+    """, "pointers are reserved for optional access"),
     "emplace_component": ("""
         #include <ecs/world.hh>
         struct PointerComponent {};
@@ -42,7 +42,7 @@ cases = {
             auto const entity = world.spawn();
             world.emplace_component<PointerComponent*>(entity, new PointerComponent{});
         }
-    """, "pointer components are disallowed"),
+    """, "pointers are reserved for optional access"),
     "rvalue_reference_system_parameter": ("""
         #include <ecs/world.hh>
         struct Position {};
