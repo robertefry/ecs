@@ -22,7 +22,7 @@ namespace ecs {
 
 template <>
 struct std::hash<ecs::entity> {
-    [[nodiscard]] auto operator()(ecs::entity eid) const noexcept -> size_t {
+    [[nodiscard]] constexpr auto operator()(ecs::entity eid) const noexcept -> size_t {
         return std::hash<decltype(eid.id_)>{}(eid.id_);
     }
 };
