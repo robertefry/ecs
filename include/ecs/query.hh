@@ -50,7 +50,7 @@ namespace ecs {
                 "take components by lvalue reference or by copyable value"
             );
             static_assert(
-                ecs::is_distinct_type_ids(param_traits<Args>::param_id()...),
+                ecs::is_distinct_type_set(param_traits<Args>::param_id()...),
                 "each component type may only appear once"
             );
             for (auto& arch : matches_) [&](auto... fetchers) {

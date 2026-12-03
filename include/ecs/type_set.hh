@@ -11,7 +11,7 @@
 namespace ecs {
 
     template <typename... Ts>
-    [[nodiscard]] consteval auto is_distinct_type_ids(Ts... ids) -> bool {
+    [[nodiscard]] consteval auto is_distinct_type_set(Ts... ids) -> bool {
         static_assert((std::is_same_v<Ts,type_id> and ...));
         if constexpr (sizeof...(Ts) < 2) {
             return true;
@@ -19,7 +19,7 @@ namespace ecs {
             return []<typename First, typename... Others>(
                 First first, Others... others
             ) consteval {
-                return ((first != others) and ...) and is_distinct_type_ids(others...);
+                return ((first != others) and ...) and is_distinct_type_set(others...);
             }(ids...);
         }
     }

@@ -46,7 +46,7 @@ namespace ecs {
         template <typename... Cs>
         [[nodiscard]] auto spawn(Cs&&... components) -> entity {
             static_assert(
-                ecs::is_distinct_type_ids(idof<std::remove_cvref_t<Cs>>()...),
+                ecs::is_distinct_type_set(idof<std::remove_cvref_t<Cs>>()...),
                 "each component type may only appear once"
             );
             register_pool<entity>();
