@@ -116,6 +116,8 @@ namespace ecs {
             return size() - 1;
         }
 
+    private:
+
         template <typename... Ds>
         [[nodiscard]] constexpr bool is_adoptable(archetype const& source) const
         {
@@ -133,13 +135,13 @@ namespace ecs {
 
         template <typename C>
         [[nodiscard]] constexpr auto pool_of() & -> pool_impl<C>& {
-            assert(has(idof<C>()) && "archetype does not store this component");
+            assert(has<C>() && "archetype does not store this component");
             return static_cast<pool_impl<C>&>(*pools_.at(idof<C>()));
         }
 
         template <typename C>
         [[nodiscard]] constexpr auto pool_of() const& -> pool_impl<C> const& {
-            assert(has(idof<C>()) && "archetype does not store this component");
+            assert(has<C>() && "archetype does not store this component");
             return static_cast<pool_impl<C> const&>(*pools_.at(idof<C>()));
         }
 
