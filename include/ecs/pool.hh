@@ -45,6 +45,7 @@ namespace ecs {
 
     template <typename C> void register_pool() {
         static_assert(std::is_same_v<C,std::remove_cvref_t<C>>);
+        static_assert(not std::is_pointer_v<C>, "pointer components are disallowed");
         pool::s_pool_factory_map_.try_emplace(idof<C>(),[]{
             return std::make_unique<pool_impl<C>>();
         });

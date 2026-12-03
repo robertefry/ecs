@@ -4,15 +4,10 @@
 
 #include "ecs/query_spec.hh"
 
-#include <optional>
-
 namespace ecs {
 
-    template <typename C>
-    struct with {};
-
-    template <typename C>
-    struct param_traits<ecs::with<C>>
+    template <typename C> struct with {};
+    template <typename C> struct param_traits<ecs::with<C>>
     {
         static consteval auto param_id() noexcept -> type_id {
             return idof<std::remove_cvref_t<C>>();
@@ -25,11 +20,8 @@ namespace ecs {
         }
     };
 
-    template <typename C>
-    struct without {};
-
-    template <typename C>
-    struct param_traits<ecs::without<C>>
+    template <typename C> struct without {};
+    template <typename C> struct param_traits<ecs::without<C>>
     {
         static consteval auto param_id() noexcept -> type_id {
             return idof<std::remove_cvref_t<C>>();
@@ -39,6 +31,22 @@ namespace ecs {
         }
         static constexpr auto fetch(archetype&) {
             return [](size_t){ return ecs::without<C>{}; };
+        }
+    };
+
+    template <typename C> struct param_traits<C*>
+    {
+        static consteval auto param_id() noexcept -> type_id {
+            return idof<std::remove_cvref_t<C>>();
+        }
+        static constexpr void apply(query_spec& spec) {
+        }
+        static constexpr auto fetch(archetype& arch) {
+            using D = std::remove_cvref_t<C>;
+            auto data = not arch.has<D>() ? nullptr : arch.span<D>().data();
+            return [data](size_t index) -> C* {
+                return (not data) ? nullptr : &data[index];
+            };
         }
     };
 

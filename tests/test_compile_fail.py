@@ -1,0 +1,82 @@
+import pathlib
+import shlex
+import subprocess
+import argparse
+import tempfile
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--compiler", required=True)
+parser.add_argument("--frontend", default="")
+parser.add_argument("--compiler-arg1", default="")
+parser.add_argument("--standard", required=True)
+parser.add_argument("--extensions", required=True)
+parser.add_argument("--include-dir", required=True)
+parser.add_argument("--cxx-flags", default="")
+parser.add_argument("--config-cxx-flags", default="")
+args = parser.parse_args()
+
+cases = {
+    "spawn": """
+        #include <ecs/world.hh>
+        struct PointerComponent {};
+        int main() {
+            ecs::world world;
+            world.spawn(static_cast<PointerComponent*>(nullptr));
+        }
+    """,
+    "insert_component": """
+        #include <ecs/world.hh>
+        struct PointerComponent {};
+        int main() {
+            ecs::world world;
+            auto const entity = world.spawn();
+            world.insert_component(entity, new PointerComponent{});
+        }
+    """,
+    "emplace_component": """
+        #include <ecs/world.hh>
+        struct PointerComponent {};
+        int main() {
+            ecs::world world;
+            auto const entity = world.spawn();
+            world.emplace_component<PointerComponent*>(entity, new PointerComponent{});
+        }
+    """,
+}
+
+for name, source in cases.items():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        source_path = pathlib.Path(temp_dir) / "compile_fail.cpp"
+        source_path.write_text(source)
+
+        command = [args.compiler]
+        command.extend(shlex.split(args.compiler_arg1))
+        command.extend(shlex.split(args.cxx_flags))
+        command.extend(shlex.split(args.config_cxx_flags))
+
+        if args.frontend == "MSVC":
+            standard = "latest" if args.standard == "23" else args.standard
+            command.extend([
+                "/nologo",
+                f"/std:c++{standard}",
+                f"/I{args.include_dir}",
+                "/Zs",
+            ])
+        else:
+            dialect = "gnu++" if args.extensions.upper() in ("1", "ON", "TRUE") else "c++"
+            command.extend([
+                f"-std={dialect}{args.standard}",
+                "-I",
+                args.include_dir,
+                "-fsyntax-only",
+            ])
+
+        command.append(str(source_path))
+
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        output = result.stdout + result.stderr
+        if result.returncode == 0:
+            raise SystemExit(f"{name}: pointer component unexpectedly compiled")
+        if "pointer components are disallowed" not in output:
+            raise SystemExit(f"{name}: compilation failed for an unexpected reason:\n{output}")

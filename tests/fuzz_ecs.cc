@@ -192,6 +192,26 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
         }
         REQUIRE(queried_positions == expected_positions);
 
+        std::set<ecs::entity> queried_optional_positions;
+        world.for_each([&](ecs::entity eid, FuzzPosition* position) {
+            auto const index = static_cast<size_t>(eid);
+            REQUIRE(spawned[index]);
+            if (positions[index]) {
+                REQUIRE(position == &world.get_component<FuzzPosition>(eid));
+            } else {
+                REQUIRE(position == nullptr);
+            }
+            queried_optional_positions.insert(eid);
+        });
+
+        std::set<ecs::entity> expected_active;
+        for (size_t eid = 0; eid < spawned.size(); ++eid) {
+            if (spawned[eid]) {
+                expected_active.insert(entities[eid]);
+            }
+        }
+        REQUIRE(queried_optional_positions == expected_active);
+
         std::set<ecs::entity> queried_both;
         world.for_each([&](ecs::entity eid, FuzzPosition const& position, FuzzVelocity const& velocity) {
             auto const index = static_cast<size_t>(eid);

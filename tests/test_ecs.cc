@@ -3,6 +3,7 @@
 
 #include <catch2/catch_all.hpp>
 #include <algorithm>
+#include <map>
 #include <set>
 #include <memory>
 #include <string>
@@ -432,6 +433,41 @@ TEST_CASE("systems support without parameters", "[world][systems][params]")
     REQUIRE(without_velocity == std::set<ecs::entity>{position_only});
     REQUIRE(world.get_component<Position>(position_only) == Position{6, 6});
     REQUIRE(world.get_component<Position>(position_velocity) == Position{1, 2});
+}
+
+TEST_CASE("systems support optional pointer components", "[world][systems][params]")
+{
+    ecs::world world;
+    auto const position_only = world.spawn(Position{1, 2});
+    auto const velocity_only = world.spawn(Velocity{3.0f, 4.0f});
+
+    world.insert_component(velocity_only, Position{5, 6});
+
+    std::map<ecs::entity, Position*> positions;
+    world.for_each([&](ecs::entity eid, Position* position) {
+        static_assert(std::is_same_v<decltype(position), Position*>);
+        positions.emplace(eid, position);
+    });
+
+    REQUIRE(positions.at(position_only) == &world.get_component<Position>(position_only));
+    REQUIRE(positions.at(velocity_only) == &world.get_component<Position>(velocity_only));
+
+    auto const no_components = world.spawn();
+    positions.clear();
+    world.for_each([&](ecs::entity eid, Position* position) {
+        positions.emplace(eid, position);
+    });
+
+    REQUIRE(positions.at(position_only) != nullptr);
+    REQUIRE(positions.at(velocity_only) != nullptr);
+    REQUIRE(positions.at(no_components) == nullptr);
+
+    world.insert_component(no_components, Position{7, 8});
+    positions.clear();
+    world.for_each([&](ecs::entity eid, Position* position) {
+        positions.emplace(eid, position);
+    });
+    REQUIRE(positions.at(no_components) == &world.get_component<Position>(no_components));
 }
 
 TEST_CASE("components in the same archetype are stored contiguously", "[world][components][storage]")
