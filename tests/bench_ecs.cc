@@ -18,7 +18,7 @@ TEST_CASE("bench: ecs::for_each single-component", "[benchmark][component]")
     BENCHMARK(std::format("num_entities = {}", num_entities))
     {
         sum = 0;
-        world.for_each([&](ecs::entity eid, size_t&& value) {
+        world.for_each([&](ecs::entity eid, size_t& value) {
             sum += value;
         });
     };

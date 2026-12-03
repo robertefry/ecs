@@ -46,8 +46,8 @@ namespace ecs {
             F&& func, std::type_identity<std::function<void(Args...)>>
         ) {
             static_assert(
-                ((std::is_reference_v<Args> or std::is_copy_constructible_v<Args>) and ...),
-                "take components by reference or by (copyable) value"
+                ((std::is_lvalue_reference_v<Args> or std::is_copy_constructible_v<Args>) and ...),
+                "take components by lvalue reference or by copyable value"
             );
             static_assert(
                 ecs::is_distinct_type_ids(param_traits<Args>::param_id()...),

@@ -233,8 +233,8 @@ TEST_CASE("world supports move-only components", "[world][components]")
 
     REQUIRE(added.value);
     REQUIRE(*added.value == 42);
-    world.for_each([](ecs::entity, MoveOnly&& move_only) {
-        static_assert(std::is_same_v<decltype(move_only), MoveOnly&&>);
+    world.for_each([](ecs::entity, MoveOnly& move_only) {
+        static_assert(std::is_same_v<decltype(move_only), MoveOnly&>);
         REQUIRE(move_only.value);
         *move_only.value = 84;
     });
@@ -370,8 +370,8 @@ TEST_CASE("queries preserve component parameter semantics", "[world][queries]")
     REQUIRE(world.get_component<Position>(e1) == Position{10, 20});
     REQUIRE(world.get_component<Position>(e2) == Position{30, 40});
 
-    world.for_each([](ecs::entity, Position&& position) {
-        static_assert(std::is_same_v<decltype(position), Position&&>);
+    world.for_each([](ecs::entity, Position& position) {
+        static_assert(std::is_same_v<decltype(position), Position&>);
         position.x += 1;
         position.y += 1;
     });

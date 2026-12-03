@@ -17,15 +17,15 @@ parser.add_argument("--config-cxx-flags", default="")
 args = parser.parse_args()
 
 cases = {
-    "spawn": """
+    "spawn": ("""
         #include <ecs/world.hh>
         struct PointerComponent {};
         int main() {
             ecs::world world;
             world.spawn(static_cast<PointerComponent*>(nullptr));
         }
-    """,
-    "insert_component": """
+    """, "pointer components are disallowed"),
+    "insert_component": ("""
         #include <ecs/world.hh>
         struct PointerComponent {};
         int main() {
@@ -33,8 +33,8 @@ cases = {
             auto const entity = world.spawn();
             world.insert_component(entity, new PointerComponent{});
         }
-    """,
-    "emplace_component": """
+    """, "pointer components are disallowed"),
+    "emplace_component": ("""
         #include <ecs/world.hh>
         struct PointerComponent {};
         int main() {
@@ -42,10 +42,30 @@ cases = {
             auto const entity = world.spawn();
             world.emplace_component<PointerComponent*>(entity, new PointerComponent{});
         }
-    """,
+    """, "pointer components are disallowed"),
+    "rvalue_reference_system_parameter": ("""
+        #include <ecs/world.hh>
+        struct Position {};
+        int main() {
+            ecs::world world;
+            world.for_each([](Position&&) {});
+        }
+    """, "take components by lvalue reference or by copyable value"),
+    "noncopyable_value_system_parameter": ("""
+        #include <ecs/world.hh>
+        struct MoveOnly {
+            MoveOnly() = default;
+            MoveOnly(MoveOnly const&) = delete;
+            MoveOnly(MoveOnly&&) = default;
+        };
+        int main() {
+            ecs::world world;
+            world.for_each([](MoveOnly) {});
+        }
+    """, "take components by lvalue reference or by copyable value"),
 }
 
-for name, source in cases.items():
+for name, (source, expected_error) in cases.items():
     with tempfile.TemporaryDirectory() as temp_dir:
         source_path = pathlib.Path(temp_dir) / "compile_fail.cpp"
         source_path.write_text(source)
@@ -77,6 +97,6 @@ for name, source in cases.items():
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         output = result.stdout + result.stderr
         if result.returncode == 0:
-            raise SystemExit(f"{name}: pointer component unexpectedly compiled")
-        if "pointer components are disallowed" not in output:
+            raise SystemExit(f"{name}: invalid source unexpectedly compiled")
+        if expected_error not in output:
             raise SystemExit(f"{name}: compilation failed for an unexpected reason:\n{output}")
