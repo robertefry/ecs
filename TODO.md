@@ -3,8 +3,6 @@
 * Make thread-safe
 * Make `Resource<X>` resources
 * Make `Event<E>` event queues on the world.
-* Filters: `With<X>` and `Without<X>`
-* Optional components: `Optional<X>` parameters, which are null when the entity lacks `X`.
 * Transition cache: each archetype remembers its "add X" and "remove X" targets, so repeated moves skip the type_set build and hash lookup.
 * Per-call-site query cache: skip the type_set construction and hash on every for_each call.
 * Bulk operations: `spawn_with<A, B>(a,b)` to create directly in the final archetype, and `add_components<A,B>` to move once instead of twice.
