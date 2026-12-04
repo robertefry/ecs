@@ -17,9 +17,8 @@ namespace ecs {
 
     template <typename P>
     struct param_traits {
-        static consteval auto param_id() noexcept -> type_id {
-            return idof<std::remove_cvref_t<P>>();
-        }
+        using value_type = std::remove_cvref_t<P>;
+
         static constexpr void apply(query_spec& spec) {
             spec.included.insert(idof<std::remove_cvref_t<P>>());
         }

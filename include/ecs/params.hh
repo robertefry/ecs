@@ -9,9 +9,8 @@ namespace ecs {
     template <typename C> struct with {};
     template <typename C> struct param_traits<ecs::with<C>>
     {
-        static consteval auto param_id() noexcept -> type_id {
-            return idof<std::remove_cvref_t<C>>();
-        }
+        using value_type = std::remove_cvref_t<C>;
+
         static constexpr void apply(query_spec& spec) {
             spec.included.insert(idof<C>());
         }
@@ -23,9 +22,8 @@ namespace ecs {
     template <typename C> struct without {};
     template <typename C> struct param_traits<ecs::without<C>>
     {
-        static consteval auto param_id() noexcept -> type_id {
-            return idof<std::remove_cvref_t<C>>();
-        }
+        using value_type = std::remove_cvref_t<C>;
+
         static constexpr void apply(query_spec& spec) {
             spec.excluded.insert(idof<C>());
         }
@@ -36,9 +34,8 @@ namespace ecs {
 
     template <typename C> struct param_traits<C*>
     {
-        static consteval auto param_id() noexcept -> type_id {
-            return idof<std::remove_cvref_t<C>>();
-        }
+        using value_type = std::remove_cvref_t<C>;
+
         static constexpr void apply(query_spec& spec) {
         }
         static constexpr auto fetch(archetype& arch) {
