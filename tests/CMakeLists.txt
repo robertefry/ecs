@@ -17,6 +17,7 @@ set(ECS_TEST_SOURCES
   test_ecs.cc
   test_entity.cc
   test_type_id.cc
+  test_type_set.cc
   fuzz_ecs.cc
 )
 
