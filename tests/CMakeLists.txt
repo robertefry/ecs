@@ -16,6 +16,7 @@ set(ECS_SANITISERS
 set(ECS_TEST_SOURCES
   test_ecs.cc
   test_entity.cc
+  test_type_id.cc
   fuzz_ecs.cc
 )
 

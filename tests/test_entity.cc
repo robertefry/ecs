@@ -1,12 +1,29 @@
 
 #include <ecs/world.hh>
 
-#include "fixtures.hh"
 #include <catch2/catch_all.hpp>
 #include <utility>
 #include <vector>
 #include <set>
 #include <unordered_set>
+#include <type_traits>
+
+namespace {
+
+    [[nodiscard]] auto spawn_entities(ecs::world& world, size_t count = 20)
+    {
+        std::vector<ecs::entity> entities;
+
+        for (size_t i = 0; i < count; ++i) {
+            auto const eid_new = world.spawn();
+            REQUIRE(world.is_spawned(eid_new));
+            REQUIRE(std::ranges::none_of(entities, [&](auto eid){ return eid_new == eid; }));
+            entities.emplace_back(eid_new);
+        }
+        return entities;
+    }
+
+} // namespace
 
 TEST_CASE("entity is a copyable and movable value type", "[entity]")
 {
@@ -23,9 +40,10 @@ TEST_CASE("entity is convertible to size_t", "[entity]")
     static_assert(not std::is_convertible_v<size_t, ecs::entity>);
 }
 
-TEST_CASE_METHOD(EcsFixture, "entity ids are stable", "[entity]")
+TEST_CASE("entity ids are stable", "[entity]")
 {
-    std::vector<ecs::entity> entities = spawn_entities();
+    ecs::world world;
+    std::vector<ecs::entity> entities = spawn_entities(world);
 
     SECTION("after copying")
     {
@@ -82,9 +100,10 @@ TEST_CASE_METHOD(EcsFixture, "entity ids are stable", "[entity]")
     }
 }
 
-TEST_CASE_METHOD(EcsFixture, "entity ids are ordered and hashable", "[entity]")
+TEST_CASE("entity ids are ordered and hashable", "[entity]")
 {
-    std::vector<ecs::entity> entities = spawn_entities();
+    ecs::world world;
+    std::vector<ecs::entity> entities = spawn_entities(world);
 
     SECTION("entity ids are ordered") {
         std::set<ecs::entity> entity_set {entities.begin(), entities.end()};
