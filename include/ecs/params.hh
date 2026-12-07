@@ -12,7 +12,7 @@ namespace ecs {
         using value_type = std::remove_cvref_t<C>;
 
         static constexpr void apply(query_spec& spec) {
-            spec.included.insert(idof<C>());
+            spec.included.insert(idof<value_type>());
         }
         static constexpr auto fetch(archetype&) {
             return [](size_t){ return ecs::with<C>{}; };
@@ -25,7 +25,7 @@ namespace ecs {
         using value_type = std::remove_cvref_t<C>;
 
         static constexpr void apply(query_spec& spec) {
-            spec.excluded.insert(idof<C>());
+            spec.excluded.insert(idof<value_type>());
         }
         static constexpr auto fetch(archetype&) {
             return [](size_t){ return ecs::without<C>{}; };
@@ -39,8 +39,7 @@ namespace ecs {
         static constexpr void apply(query_spec& spec) {
         }
         static constexpr auto fetch(archetype& arch) {
-            using D = std::remove_cvref_t<C>;
-            auto data = not arch.has<D>() ? nullptr : arch.span<D>().data();
+            auto data = not arch.has<value_type>() ? nullptr : arch.span<value_type>().data();
             return [data](size_t index) -> C* {
                 return (not data) ? nullptr : &data[index];
             };

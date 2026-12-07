@@ -20,10 +20,10 @@ namespace ecs {
         using value_type = std::remove_cvref_t<P>;
 
         static constexpr void apply(query_spec& spec) {
-            spec.included.insert(idof<std::remove_cvref_t<P>>());
+            spec.included.insert(idof<value_type>());
         }
         static constexpr auto fetch(archetype& arch) {
-            return [span = arch.span<std::remove_cvref_t<P>>()](size_t index) -> P {
+            return [span = arch.span<value_type>()](size_t index) -> P {
                 return static_cast<P>(span[index]);
             };
         }
