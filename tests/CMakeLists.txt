@@ -7,7 +7,11 @@ CPMAddPackage(
   GIT_TAG "v3.16.1"
 )
 
-CPMAddPackage("gh:catchorg/Catch2@3.16.1")
+set(ECS_SANITISERS
+  address,undefined
+  thread,undefined
+  # memory,undefined
+)
 
 set(ECS_TEST_SOURCES
   test_ecs.cc
@@ -16,11 +20,31 @@ set(ECS_TEST_SOURCES
 )
 
 foreach(test_source IN LISTS ECS_TEST_SOURCES)
+
   get_filename_component(test_name "${test_source}" NAME_WE)
   add_executable("${test_name}" "${test_source}")
   target_set_standards("${test_name}")
+
   target_link_libraries("${test_name}" PRIVATE ecs Catch2::Catch2WithMain)
   add_test(NAME "${test_name}" COMMAND $<TARGET_FILE:${test_name}>)
+
+  foreach(sanitizer IN LISTS ECS_SANITISERS)
+
+    string(REPLACE "," "_" sanitizer_suffix "${sanitizer}")
+    set(sanitized_test_name "${test_name}_${sanitizer_suffix}")
+    add_executable("${sanitized_test_name}" "${test_source}")
+    target_set_standards("${sanitized_test_name}")
+
+    target_link_libraries("${sanitized_test_name}" PRIVATE ecs Catch2::Catch2WithMain)
+    target_compile_options("${sanitized_test_name}" PRIVATE
+      "-fsanitize=${sanitizer}"
+      -fno-omit-frame-pointer
+    )
+    target_link_options("${sanitized_test_name}" PRIVATE "-fsanitize=${sanitizer}")
+    add_test(NAME "${sanitized_test_name}" COMMAND $<TARGET_FILE:${sanitized_test_name}>)
+
+  endforeach()
+
 endforeach()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
