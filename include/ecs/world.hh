@@ -32,10 +32,10 @@ namespace ecs {
         };
         std::vector<location> locations_;
 
-        world(world&&) noexcept = default;
-        world& operator=(world&&) = default;
-
     public:
+
+        world(world&&) noexcept = default;
+        world& operator=(world&&) noexcept = default;
 
         explicit world() = default;
 
@@ -71,10 +71,19 @@ namespace ecs {
             if (moved) {
                 locations_[*moved].row = locations_[eid].row;
             }
-            locations_[eid] = location{};
+            locations_[eid] = {};
         }
 
         void despawn_all() {
+            for (auto& location : locations_) {
+                location = {};
+            }
+            archetypes_.clear();
+            creation_order_.clear();
+            queries_.clear();
+        }
+
+        void reset() {
             *this = world{};
         }
 

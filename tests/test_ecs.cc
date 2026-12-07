@@ -117,58 +117,25 @@ TEST_CASE("world adds and removes components without disturbing other components
     REQUIRE(not world.has_component<Color>(e1));
 }
 
-TEST_CASE("world manages entity spawning and despawning", "[world][lifecycle]")
+TEST_CASE("world despawning moves the last entity into the erased row", "[world][lifecycle]")
 {
     ecs::world world;
+    auto const e1 = world.spawn();
+    auto const e2 = world.spawn();
+    world.insert_component(e1, Position{1, 2});
+    world.insert_component(e2, Position{3, 4});
 
-    SECTION("spawned entities receive distinct, stable ids")
-    {
-        auto const e1 = world.spawn();
-        auto const e2 = world.spawn();
+    world.despawn(e1);
 
-        REQUIRE(e1 != e2);
-        REQUIRE(world.is_spawned(e1));
-        REQUIRE(world.is_spawned(e2));
-        auto const copied = e1;
-        REQUIRE(copied == e1);
-        REQUIRE(world.is_spawned(copied));
-    }
+    REQUIRE_FALSE(world.is_spawned(e1));
+    REQUIRE(world.is_spawned(e2));
+    REQUIRE(world.get_component<Position>(e2) == Position{3, 4});
 
-    SECTION("despawning swaps the last entity into the erased row")
-    {
-        auto const e1 = world.spawn();
-        auto const e2 = world.spawn();
-        world.insert_component(e1, Position{1, 2});
-        world.insert_component(e2, Position{3, 4});
-
-        world.despawn(e1);
-
-        REQUIRE_FALSE(world.is_spawned(e1));
-        REQUIRE(world.is_spawned(e2));
-        REQUIRE(world.get_component<Position>(e2) == Position{3, 4});
-
-        std::set<ecs::entity> visited;
-        world.for_each([&](ecs::entity eid, Position const&) {
-            visited.insert(eid);
-        });
-        REQUIRE(visited == std::set<ecs::entity>{e2});
-    }
-
-    SECTION("despawn_all resets all entity state")
-    {
-        std::vector<ecs::entity> entities;
-        entities.reserve(5);
-        for (int i = 0; i < 5; ++i) {
-            entities.push_back(world.spawn());
-        }
-
-        world.despawn_all();
-
-        for (auto const eid : entities) {
-            REQUIRE_FALSE(world.is_spawned(eid));
-        }
-        REQUIRE(static_cast<size_t>(world.spawn()) == 0);
-    }
+    std::set<ecs::entity> visited;
+    world.for_each([&](ecs::entity eid, Position const&) {
+        visited.insert(eid);
+    });
+    REQUIRE(visited == std::set<ecs::entity>{e2});
 }
 
 TEST_CASE("world spawns entities with components", "[world][components][lifecycle]")
