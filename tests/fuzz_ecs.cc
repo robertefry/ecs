@@ -1,7 +1,9 @@
+#include <ecs/scheduler.hh>
 #include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -32,6 +34,25 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
 
     std::mt19937_64 random(seed);
     ecs::world world;
+    ecs::scheduler scheduler;
+    std::atomic<int> position_read_count = 0;
+    std::atomic<int> velocity_read_count = 0;
+
+    scheduler.add_system([](FuzzPosition& position) {
+        position.x += 1;
+    });
+    scheduler.add_system([](FuzzVelocity& velocity) {
+        velocity.x += 1.0f;
+    });
+    scheduler.add_system([](FuzzPosition& position, FuzzVelocity const& velocity) {
+        position.y += static_cast<int>(velocity.x);
+    });
+    scheduler.add_system([&position_read_count](FuzzPosition const&) {
+        position_read_count.fetch_add(1);
+    });
+    scheduler.add_system([&velocity_read_count](FuzzVelocity const&) {
+        velocity_read_count.fetch_add(1);
+    });
 
     std::vector<bool> spawned;
     std::vector<ecs::entity> entities;
@@ -39,7 +60,7 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
     std::vector<std::optional<FuzzVelocity>> velocities;
 
     for (int step = 0; step < operation_count; ++step) {
-        auto const operation = random() % 5;
+        auto const operation = random() % 9;
         std::vector<ecs::entity> active;
 
         for (size_t eid = 0; eid < spawned.size(); ++eid) {
@@ -156,6 +177,78 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
                     velocities[index].reset();
                 }
             }
+            break;
+        }
+        case 5: {
+            if (active.empty()) {
+                break;
+            }
+            auto const eid = active[random() % active.size()];
+            auto const index = static_cast<size_t>(eid);
+            if (random() & 1) {
+                if (not positions[index]) {
+                    FuzzPosition position{
+                        static_cast<int>(random() % 2'000) - 1'000,
+                        static_cast<int>(random() % 2'000) - 1'000,
+                    };
+                    (void)world.emplace_component<FuzzPosition>(eid, position.x, position.y);
+                    positions[index] = position;
+                }
+            } else {
+                if (not velocities[index]) {
+                    FuzzVelocity velocity{
+                        static_cast<float>(random() % 2'000) - 1'000.0f,
+                        static_cast<float>(random() % 2'000) - 1'000.0f,
+                    };
+                    (void)world.emplace_component<FuzzVelocity>(eid, velocity.x, velocity.y);
+                    velocities[index] = velocity;
+                }
+            }
+            break;
+        }
+        case 6: {
+            position_read_count.store(0);
+            velocity_read_count.store(0);
+            scheduler.run(world);
+
+            int expected_position_reads = 0;
+            int expected_velocity_reads = 0;
+            for (size_t eid = 0; eid < spawned.size(); ++eid) {
+                if (not spawned[eid]) {
+                    continue;
+                }
+                if (positions[eid]) {
+                    positions[eid]->x += 1;
+                    ++expected_position_reads;
+                }
+                if (velocities[eid]) {
+                    velocities[eid]->x += 1.0f;
+                    ++expected_velocity_reads;
+                }
+                if (positions[eid] and velocities[eid]) {
+                    positions[eid]->y += static_cast<int>(velocities[eid]->x);
+                }
+            }
+
+            REQUIRE(position_read_count.load() == expected_position_reads);
+            REQUIRE(velocity_read_count.load() == expected_velocity_reads);
+            break;
+        }
+        case 7: {
+            world.despawn_all();
+            for (size_t eid = 0; eid < spawned.size(); ++eid) {
+                spawned[eid] = false;
+                positions[eid].reset();
+                velocities[eid].reset();
+            }
+            break;
+        }
+        case 8: {
+            world.reset();
+            spawned.clear();
+            entities.clear();
+            positions.clear();
+            velocities.clear();
             break;
         }
         }
