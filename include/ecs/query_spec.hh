@@ -8,23 +8,37 @@
 
 namespace ecs {
 
-    struct query_spec {
-        type_set included;
-        type_set excluded;
+    enum class match_modes { disjoin, optional, conjoin };
+    enum class fetch_modes { unused, unique, shared };
 
-        [[nodiscard]] friend constexpr auto operator<=>(query_spec const&, query_spec const&) = default;
+    template <typename T> inline constexpr bool is_sharable_fetch_v = true
+        and not (std::is_reference_v<T> and not std::is_const_v<std::remove_reference_t<T>>)
+        and not (std::is_pointer_v<T> and not std::is_const_v<std::remove_pointer_t<T>>)
+    ;
+
+    template <typename T> inline constexpr auto fetch_mode_of_v
+        = is_sharable_fetch_v<T> ? fetch_modes::shared : fetch_modes::unique;
+
+    struct query_spec
+    {
+        type_set match_conjoin;
+        type_set match_disjoin;
+
+        type_set fetch_unique;
+        type_set fetch_shared;
+
+        [[nodiscard]] friend constexpr bool operator==(query_spec const&, query_spec const&) = default;
     };
 
-    template <typename P>
-    struct param_traits {
-        using value_type = std::remove_cvref_t<P>;
+    template <typename C> struct param_traits
+    {
+        using value_type = std::remove_cvref_t<C>;
+        static constexpr auto match_mode = ecs::match_modes::conjoin;
+        static constexpr auto fetch_mode = ecs::fetch_mode_of_v<C>;
 
-        static constexpr void apply(query_spec& spec) {
-            spec.included.insert(idof<value_type>());
-        }
-        static constexpr auto fetch(archetype& arch) {
-            return [span = arch.span<value_type>()](size_t index) -> P {
-                return static_cast<P>(span[index]);
+        static constexpr auto fetcher(archetype& arch) {
+            return [span = arch.span<value_type>()](size_t index) -> C {
+                return static_cast<C>(span[index]);
             };
         }
     };
@@ -34,7 +48,26 @@ namespace ecs {
 
     template <typename R, typename... Cs>
     struct function_query_spec<std::function<R(Cs...)>> : query_spec {
-        constexpr explicit function_query_spec() { (param_traits<Cs>::apply(*this), ...); }
+        constexpr explicit function_query_spec() { (parse_param<Cs>(), ...); }
+    private:
+        template <typename C> constexpr void parse_param()
+        {
+            using value_type = typename param_traits<C>::value_type;
+
+            if constexpr (param_traits<C>::match_mode == ecs::match_modes::disjoin) {
+                match_disjoin.insert(idof<value_type>());
+            }
+            if constexpr (param_traits<C>::match_mode == ecs::match_modes::conjoin) {
+                match_conjoin.insert(idof<value_type>());
+            }
+
+            if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::unique) {
+                fetch_unique.insert(idof<value_type>());
+            }
+            if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::shared) {
+                fetch_shared.insert(idof<value_type>());
+            }
+        }
     };
 
 } // namespace ecs
@@ -42,7 +75,12 @@ namespace ecs {
 template <>
 struct std::hash<ecs::query_spec> {
     [[nodiscard]] constexpr auto operator()(ecs::query_spec const& spec) const noexcept -> size_t {
-        return ecs::hasher{}.combine(spec.included).combine(spec.excluded).value();
+        return ecs::hasher{}
+            .combine(spec.match_conjoin)
+            .combine(spec.match_disjoin)
+            .combine(spec.fetch_unique)
+            .combine(spec.fetch_shared)
+            .value();
     }
 };
 

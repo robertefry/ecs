@@ -57,7 +57,7 @@ namespace ecs {
                 for (size_t index = 0; index < arch->size(); ++index) {
                     func(fetchers(index)...);
                 }
-            }(param_traits<Args>::fetch(*arch)...);
+            }(param_traits<Args>::fetcher(*arch)...);
         }
 
         void continue_scan(std::span<archetype* const> creation_order)
@@ -66,13 +66,13 @@ namespace ecs {
 
             for (; scanned_ < creation_order.size(); ++scanned_)
             {
-                if (not std::ranges::all_of(spec_.included, [&](type_id id){
+                if (not std::ranges::all_of(spec_.match_conjoin, [&](type_id id){
                     return creation_order[scanned_]->has(id);
                 })) {
                     continue;
                 }
 
-                if (not std::ranges::none_of(spec_.excluded, [&](type_id id){
+                if (not std::ranges::none_of(spec_.match_disjoin, [&](type_id id){
                     return creation_order[scanned_]->has(id);
                 })) {
                     continue;
