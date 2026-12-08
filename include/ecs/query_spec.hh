@@ -43,32 +43,30 @@ namespace ecs {
         }
     };
 
-    template <typename>
-    struct function_query_spec;
-
-    template <typename R, typename... Cs>
-    struct function_query_spec<std::function<R(Cs...)>> : query_spec {
-        constexpr explicit function_query_spec() { (parse_param<Cs>(), ...); }
-    private:
-        template <typename C> constexpr void parse_param()
-        {
+    template <typename... Cs>
+    [[nodiscard]] constexpr auto query_spec_of(std::type_identity<std::function<void(Cs...)>>) -> query_spec
+    {
+        static constexpr auto parse_param = []<typename C>(query_spec& spec) {
             using value_type = typename param_traits<C>::value_type;
 
             if constexpr (param_traits<C>::match_mode == ecs::match_modes::disjoin) {
-                match_disjoin.insert(idof<value_type>());
+                spec.match_disjoin.insert(idof<value_type>());
             }
             if constexpr (param_traits<C>::match_mode == ecs::match_modes::conjoin) {
-                match_conjoin.insert(idof<value_type>());
+                spec.match_conjoin.insert(idof<value_type>());
             }
 
             if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::unique) {
-                fetch_unique.insert(idof<value_type>());
+                spec.fetch_unique.insert(idof<value_type>());
             }
             if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::shared) {
-                fetch_shared.insert(idof<value_type>());
+                spec.fetch_shared.insert(idof<value_type>());
             }
-        }
-    };
+        };
+        query_spec spec;
+        (parse_param.template operator()<Cs>(spec), ...);
+        return spec;
+    }
 
 } // namespace ecs
 

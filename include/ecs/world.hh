@@ -167,10 +167,8 @@ namespace ecs {
 
         template <typename F>
         void for_each(F&& func) {
-            auto spec = function_query_spec<decltype(std::function{func})>{};
-            auto& query = queries_.try_emplace(spec,spec).first->second;
-            query.continue_scan(creation_order_);
-            query.for_each(func);
+            auto spec = query_spec_of(std::type_identity<decltype(std::function{func})>{});
+            query_for(spec).for_each(func);
         }
 
     private:
@@ -182,6 +180,12 @@ namespace ecs {
                 creation_order_.push_back(slot.get());
             }
             return *slot;
+        }
+
+        [[nodiscard]] auto query_for(query_spec const& spec) & -> query& {
+            auto& query = queries_.try_emplace(spec,spec).first->second;
+            query.continue_scan(creation_order_);
+            return query;
         }
 
     };
