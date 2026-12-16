@@ -22,33 +22,50 @@ namespace ecs {
         struct system_entry {
             query_spec spec;
             std::function<void(query&)> runner;
+        };
+
+        struct graph_node {
             std::vector<size_t> dependents = {};
             size_t dependency_count = 0;
         };
 
         std::vector<system_entry> systems_;
+        std::vector<graph_node> graph_;
+        bool dirty_ = false;
 
     public:
 
         template <typename F>
         void add_system(F&& func)
         {
-            auto system = system_entry {
+            systems_.push_back(system_entry {
                 .spec = query_spec_of(std::type_identity<decltype(std::function{func})>{}),
                 .runner = [f = std::forward<F>(func)](query& q) mutable { q.for_each(f); },
-            };
-
-            for (auto& scheduled : systems_) {
-                if (system.spec.conflicts_with(scheduled.spec)) {
-                    scheduled.dependents.push_back(systems_.size());
-                    system.dependency_count += 1;
-                }
-            }
-            systems_.push_back(std::move(system));
+            });
+            dirty_ = true;
         }
 
-        void run(ecs::world& world) const
+        void build()
         {
+            if (not dirty_) { return; }
+            dirty_ = false;
+
+            graph_.assign(systems_.size(), graph_node{});
+
+            for (size_t i = 0; i < systems_.size(); ++i)
+                for (size_t j = 0; j < i; ++j)
+            {
+                if (query_spec::is_conflict(systems_[i].spec, systems_[j].spec)) {
+                    graph_[j].dependents.push_back(i);
+                    graph_[i].dependency_count += 1;
+                }
+            }
+        }
+
+        void run(ecs::world& world)
+        {
+            build();
+
             struct system_state {
                 ecs::query* query;
                 size_t unfinished_dependencies;
@@ -61,7 +78,7 @@ namespace ecs {
             for (size_t i = 0; i < systems_.size(); ++i) {
                 states.push_back(system_state {
                     .query = &world.query_for(systems_[i].spec),
-                    .unfinished_dependencies = systems_[i].dependency_count,
+                    .unfinished_dependencies = graph_[i].dependency_count,
                 });
                 if (states.back().unfinished_dependencies == 0) {
                     ready.push_back(i);
@@ -85,7 +102,7 @@ namespace ecs {
                     systems_[index].runner(*states[index].query);
                     lock.lock();
 
-                    for (size_t next : systems_[index].dependents) {
+                    for (size_t next : graph_[index].dependents) {
                         bool const is_ready = --states[next].unfinished_dependencies == 0;
                         if (is_ready) { ready.push_back(next); }
                     }

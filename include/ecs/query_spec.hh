@@ -31,14 +31,15 @@ namespace ecs {
 
         [[nodiscard]] friend constexpr bool operator==(query_spec const&, query_spec const&) = default;
 
-        [[nodiscard]] constexpr bool conflicts_with(query_spec const& other) const {
+        [[nodiscard]] static constexpr bool is_conflict(query_spec const& a, query_spec const& b)
+        {
             static constexpr auto has_overlap = [](type_set const& x, type_set const& y) {
                 return std::ranges::any_of(x, [&](type_id type){ return y.contains(type); });
             };
             return false
-                or has_overlap(this->fetch_unique, other.fetch_unique)
-                or has_overlap(this->fetch_unique, other.fetch_shared)
-                or has_overlap(this->fetch_shared, other.fetch_unique)
+                or has_overlap(a.fetch_unique, b.fetch_unique)
+                or has_overlap(a.fetch_unique, b.fetch_shared)
+                or has_overlap(a.fetch_shared, b.fetch_unique)
             ;
         }
     };
