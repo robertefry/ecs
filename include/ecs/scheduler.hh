@@ -3,7 +3,10 @@
 #define ECS_SCHEDULER_HH
 
 #include "ecs/system_set.hh"
+#include "ecs/query.hh"
+#include "ecs/query_spec.hh"
 #include "ecs/schedule.hh"
+#include "ecs/hash.hh"
 
 #include <cstddef>
 #include <stdexcept>
