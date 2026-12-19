@@ -17,7 +17,7 @@
 namespace ecs {
 
     class world {
-        friend class scheduler;
+        friend class schedule;
 
         using archetype_map = std::unordered_map<type_set,std::unique_ptr<archetype>>;
         archetype_map archetypes_;

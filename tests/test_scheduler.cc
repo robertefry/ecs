@@ -3,6 +3,7 @@
 #include <catch2/catch_all.hpp>
 #include <atomic>
 #include <mutex>
+#include <stdexcept>
 #include <vector>
 
 struct SchedulerPosition {
@@ -12,6 +13,12 @@ struct SchedulerPosition {
 struct SchedulerVelocity {
     int x = 0;
 };
+
+struct SchedulerPhase : ecs::system_set {};
+struct SchedulerChildPhase : ecs::system_set {};
+struct SchedulerLaterPhase : ecs::system_set {};
+struct SchedulerFirstPhase : ecs::system_set {};
+struct SchedulerSecondPhase : ecs::system_set {};
 
 TEST_CASE("scheduler executes systems and updates the world", "[scheduler]")
 {
@@ -26,7 +33,7 @@ TEST_CASE("scheduler executes systems and updates the world", "[scheduler]")
         position.x += velocity.x;
     });
 
-    scheduler.run(world);
+    scheduler.build().run(world);
 
     REQUIRE(world.get_component<SchedulerPosition>(entity).x == 3);
     REQUIRE(world.get_component<SchedulerVelocity>(entity).x == 2);
@@ -52,7 +59,7 @@ TEST_CASE("scheduler serializes conflicting write and read systems", "[scheduler
         position.x += 5;
     });
 
-    scheduler.run(world);
+    scheduler.build().run(world);
 
     std::lock_guard lock{observed_mutex};
     REQUIRE(observed == std::vector<int>{10});
@@ -78,7 +85,7 @@ TEST_CASE("scheduler does not serialize systems that only read the same componen
         }
     });
 
-    scheduler.run(world);
+    scheduler.build().run(world);
 
     REQUIRE(read_count.load() == 2);
 }
@@ -98,12 +105,90 @@ TEST_CASE("scheduler handles independent components and empty worlds", "[schedul
     scheduler.add_system([](SchedulerVelocity& velocity) {
         velocity.x += 20;
     });
-    scheduler.run(world);
+    scheduler.build().run(world);
 
     REQUIRE(world.get_component<SchedulerPosition>(entity).x == 11);
     REQUIRE(world.get_component<SchedulerVelocity>(entity).x == 22);
 
     ecs::world empty_world;
     ecs::scheduler empty_scheduler;
-    empty_scheduler.run(empty_world);
+    empty_scheduler.build().run(empty_world);
+}
+
+TEST_CASE("scheduler orders systems before and after system sets", "[scheduler][system-sets]")
+{
+    ecs::world world;
+    (void)world.spawn(SchedulerPosition{});
+
+    std::mutex order_mutex;
+    std::vector<int> order;
+    auto const record = [&](int index, SchedulerPosition&) {
+        std::lock_guard lock{order_mutex};
+        order.push_back(index);
+    };
+
+    ecs::scheduler scheduler;
+    scheduler.add_system([&](SchedulerPosition& position) { record(0, position); })
+        .after(SchedulerPhase{});
+    scheduler.add_system([&](SchedulerPosition& position) { record(1, position); })
+        .in_set(SchedulerPhase{});
+    scheduler.add_system([&](SchedulerPosition& position) { record(2, position); })
+        .before(SchedulerPhase{});
+
+    scheduler.build().run(world);
+
+    REQUIRE(order == std::vector<int>{2, 1, 0});
+}
+
+TEST_CASE("scheduler applies parent set ordering to nested members", "[scheduler][system-sets]")
+{
+    ecs::world world;
+    (void)world.spawn(SchedulerPosition{});
+
+    std::mutex order_mutex;
+    std::vector<int> order;
+    auto const record = [&](int index) {
+        std::lock_guard lock{order_mutex};
+        order.push_back(index);
+    };
+
+    ecs::scheduler scheduler;
+    scheduler.add_system([&](SchedulerPosition&) { record(0); })
+        .in_set(SchedulerLaterPhase{});
+    scheduler.add_system([&](SchedulerPosition&) { record(1); })
+        .in_set(SchedulerChildPhase{});
+    scheduler.add_system([&](SchedulerPosition&) { record(2); })
+        .in_set(SchedulerPhase{});
+    scheduler.add_system([&](SchedulerPosition&) { record(3); })
+        .in_set(SchedulerChildPhase{});
+    scheduler.configure(SchedulerChildPhase{}).in_set(SchedulerPhase{});
+    scheduler.configure(SchedulerPhase{}).before(SchedulerLaterPhase{});
+
+    scheduler.build().run(world);
+
+    REQUIRE(order == std::vector<int>{1, 2, 3, 0});
+}
+
+TEST_CASE("scheduler rejects cycles in system set nesting and ordering", "[scheduler][system-sets]")
+{
+    SECTION("nesting cycle")
+    {
+        ecs::scheduler scheduler;
+        scheduler.add_system([](SchedulerPosition&) {}).in_set(SchedulerFirstPhase{});
+        scheduler.configure(SchedulerFirstPhase{}).in_set(SchedulerSecondPhase{});
+        scheduler.configure(SchedulerSecondPhase{}).in_set(SchedulerFirstPhase{});
+
+        REQUIRE_THROWS_AS(scheduler.build(), std::logic_error);
+    }
+
+    SECTION("ordering cycle")
+    {
+        ecs::scheduler scheduler;
+        scheduler.add_system([](SchedulerPosition&) {}).in_set(SchedulerFirstPhase{});
+        scheduler.add_system([](SchedulerPosition&) {}).in_set(SchedulerSecondPhase{});
+        scheduler.configure(SchedulerFirstPhase{}).before(SchedulerSecondPhase{});
+        scheduler.configure(SchedulerSecondPhase{}).before(SchedulerFirstPhase{});
+
+        REQUIRE_THROWS_AS(scheduler.build(), std::logic_error);
+    }
 }

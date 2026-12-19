@@ -3,8 +3,12 @@
 
 #include <catch2/catch_all.hpp>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <set>
@@ -25,6 +29,25 @@ struct FuzzVelocity {
 };
 
 } // namespace
+
+struct FuzzSchedulerProbe {};
+
+struct FuzzSchedulerSet : ecs::system_set {
+    int id;
+
+    explicit FuzzSchedulerSet(int id)
+        : id{id}
+    {}
+
+    friend bool operator==(FuzzSchedulerSet const&, FuzzSchedulerSet const&) = default;
+};
+
+template <>
+struct std::hash<FuzzSchedulerSet> {
+    [[nodiscard]] auto operator()(FuzzSchedulerSet const& set) const noexcept -> size_t {
+        return std::hash<int>{}(set.id);
+    }
+};
 
 TEST_CASE("world invariants survive deterministic random operations", "[fuzz][world]")
 {
@@ -209,7 +232,7 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
         case 6: {
             position_read_count.store(0);
             velocity_read_count.store(0);
-            scheduler.run(world);
+            scheduler.build().run(world);
 
             int expected_position_reads = 0;
             int expected_velocity_reads = 0;
@@ -339,5 +362,96 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
             }
         }
         REQUIRE(queried_without_velocity == expected_without_velocity);
+    }
+}
+
+TEST_CASE("random system set constraints preserve configured ordering", "[fuzz][scheduler]")
+{
+    constexpr std::uint64_t seed = 0x5ced1234cafeULL;
+    constexpr int trial_count = 24;
+    constexpr int system_count = 8;
+    constexpr int group_count = 4;
+    constexpr int leaf_id_base = 100;
+    constexpr int group_id_base = 200;
+
+    std::mt19937_64 random(seed);
+
+    for (int trial = 0; trial < trial_count; ++trial) {
+        std::array<int, system_count> rank{};
+        std::iota(rank.begin(), rank.end(), 0);
+        std::shuffle(rank.begin(), rank.end(), random);
+
+        std::array<int, system_count> group{};
+        for (auto& group_id : group) {
+            group_id = static_cast<int>(random() % group_count);
+        }
+
+        ecs::world world;
+        (void)world.spawn(FuzzSchedulerProbe{});
+
+        ecs::scheduler scheduler;
+        std::mutex order_mutex;
+        std::vector<int> order;
+        for (int system = 0; system < system_count; ++system) {
+            scheduler.add_system([&, system](FuzzSchedulerProbe const&) {
+                std::lock_guard lock{order_mutex};
+                order.push_back(system);
+            }).in_set(FuzzSchedulerSet{leaf_id_base + system});
+            scheduler.configure(FuzzSchedulerSet{leaf_id_base + system})
+                .in_set(FuzzSchedulerSet{group_id_base + group[system]});
+        }
+
+        std::vector<std::pair<int, int>> required_order;
+        for (int before = 0; before < system_count; ++before) {
+            for (int after = 0; after < system_count; ++after) {
+                if (rank[before] < rank[after] and random() % 5 == 0) {
+                    scheduler.configure(FuzzSchedulerSet{leaf_id_base + before})
+                        .before(FuzzSchedulerSet{leaf_id_base + after});
+                    required_order.emplace_back(before, after);
+                }
+            }
+        }
+
+        std::array<int, group_count> earliest_rank{};
+        std::array<int, group_count> latest_rank{};
+        earliest_rank.fill(system_count);
+        latest_rank.fill(-1);
+        for (int system = 0; system < system_count; ++system) {
+            earliest_rank[group[system]] = std::min(earliest_rank[group[system]], rank[system]);
+            latest_rank[group[system]] = std::max(latest_rank[group[system]], rank[system]);
+        }
+
+        for (int before = 0; before < group_count; ++before) {
+            if (latest_rank[before] < 0) {
+                continue;
+            }
+            for (int after = 0; after < group_count; ++after) {
+                if (earliest_rank[after] <= latest_rank[before] or random() % 3 != 0) {
+                    continue;
+                }
+                scheduler.configure(FuzzSchedulerSet{group_id_base + before})
+                    .before(FuzzSchedulerSet{group_id_base + after});
+                for (int before_system = 0; before_system < system_count; ++before_system) {
+                    for (int after_system = 0; after_system < system_count; ++after_system) {
+                        if (group[before_system] == before and group[after_system] == after) {
+                            required_order.emplace_back(before_system, after_system);
+                        }
+                    }
+                }
+            }
+        }
+
+        INFO("seed=" << seed << " trial=" << trial);
+        scheduler.build().run(world);
+
+        REQUIRE(order.size() == system_count);
+        std::array<int, system_count> position{};
+        for (int i = 0; i < system_count; ++i) {
+            position[order[i]] = i;
+        }
+        for (auto const [before, after] : required_order) {
+            INFO("before system=" << before << " after system=" << after);
+            REQUIRE(position[before] < position[after]);
+        }
     }
 }
