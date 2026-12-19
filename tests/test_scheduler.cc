@@ -69,7 +69,7 @@ TEST_CASE("scheduler serializes conflicting write and read systems", "[scheduler
 TEST_CASE("scheduler does not serialize systems that only read the same component", "[scheduler][dependencies]")
 {
     ecs::world world;
-    (void)world.spawn(SchedulerPosition{7});
+    world.spawn(SchedulerPosition{7});
 
     std::atomic<int> read_count = 0;
 
@@ -118,7 +118,7 @@ TEST_CASE("scheduler handles independent components and empty worlds", "[schedul
 TEST_CASE("scheduler orders systems before and after system sets", "[scheduler][system-sets]")
 {
     ecs::world world;
-    (void)world.spawn(SchedulerPosition{});
+    world.spawn(SchedulerPosition{});
 
     std::mutex order_mutex;
     std::vector<int> order;
@@ -143,7 +143,7 @@ TEST_CASE("scheduler orders systems before and after system sets", "[scheduler][
 TEST_CASE("scheduler applies parent set ordering to nested members", "[scheduler][system-sets]")
 {
     ecs::world world;
-    (void)world.spawn(SchedulerPosition{});
+    world.spawn(SchedulerPosition{});
 
     std::mutex order_mutex;
     std::vector<int> order;

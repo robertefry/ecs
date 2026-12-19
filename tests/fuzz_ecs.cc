@@ -387,7 +387,7 @@ TEST_CASE("random system set constraints preserve configured ordering", "[fuzz][
         }
 
         ecs::world world;
-        (void)world.spawn(FuzzSchedulerProbe{});
+        world.spawn(FuzzSchedulerProbe{});
 
         ecs::scheduler scheduler;
         std::mutex order_mutex;
