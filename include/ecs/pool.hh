@@ -2,10 +2,16 @@
 #ifndef ECS_POOL_HH
 #define ECS_POOL_HH
 
+#include "ecs/type_id.hh"
+
 #include <cstddef>
 #include <cassert>
 #include <utility>
+#include <type_traits>
+#include <functional>
+#include <span>
 #include <vector>
+#include <unordered_map>
 #include <memory>
 
 namespace ecs {

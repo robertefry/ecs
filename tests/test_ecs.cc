@@ -2,13 +2,15 @@
 #include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
-#include <algorithm>
-#include <map>
-#include <set>
-#include <memory>
-#include <string>
+#include <cstddef>
+#include <utility>
 #include <type_traits>
+#include <algorithm>
 #include <vector>
+#include <set>
+#include <map>
+#include <string>
+#include <memory>
 
 struct Text {
     std::string data;

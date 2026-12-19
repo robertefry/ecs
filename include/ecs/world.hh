@@ -6,10 +6,13 @@
 #include "ecs/entity.hh"
 #include "ecs/archetype.hh"
 #include "ecs/query.hh"
+#include "ecs/query_spec.hh"
 
+#include <cstddef>
 #include <cassert>
-#include <functional>
+#include <utility>
 #include <type_traits>
+#include <functional>
 #include <memory>
 #include <vector>
 #include <unordered_map>

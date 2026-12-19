@@ -2,6 +2,8 @@
 #include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
+#include <cstddef>
+#include <format>
 
 TEST_CASE("bench: ecs::for_each single-component", "[benchmark][component]")
 {

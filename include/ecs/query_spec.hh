@@ -7,6 +7,8 @@
 #include "ecs/hash.hh"
 
 #include <algorithm>
+#include <type_traits>
+#include <functional>
 
 namespace ecs {
 

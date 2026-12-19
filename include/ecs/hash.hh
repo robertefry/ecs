@@ -2,6 +2,7 @@
 #ifndef ECS_HASH_HH
 #define ECS_HASH_HH
 
+#include <cstddef>
 #include <cstdint>
 #include <climits>
 #include <functional>

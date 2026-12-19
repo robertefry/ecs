@@ -1,5 +1,6 @@
 
 #include <ecs/scheduler.hh>
+#include <ecs/world.hh>
 
 #include <print>
 #include <string>

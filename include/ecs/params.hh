@@ -4,6 +4,8 @@
 
 #include "ecs/query_spec.hh"
 
+#include <type_traits>
+
 namespace ecs {
 
     template <typename C> struct with {};

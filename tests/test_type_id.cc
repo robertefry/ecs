@@ -1,9 +1,10 @@
 #include <ecs/type_id.hh>
 
 #include <catch2/catch_all.hpp>
+#include <cstddef>
+#include <type_traits>
 #include <set>
 #include <unordered_set>
-#include <type_traits>
 
 namespace {
 

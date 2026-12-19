@@ -1,10 +1,12 @@
 #include <ecs/scheduler.hh>
+#include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
-#include <atomic>
-#include <mutex>
+#include <cstddef>
 #include <stdexcept>
 #include <vector>
+#include <atomic>
+#include <mutex>
 
 struct SchedulerPosition {
     int x = 0;

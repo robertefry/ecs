@@ -4,6 +4,10 @@
 
 #include "ecs/hash.hh"
 
+#include <cstddef>
+#include <type_traits>
+#include <functional>
+
 namespace ecs {
 
     class type_id {

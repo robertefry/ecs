@@ -3,16 +3,17 @@
 
 #include <catch2/catch_all.hpp>
 
-#include <algorithm>
-#include <array>
-#include <atomic>
+#include <cstddef>
 #include <cstdint>
-#include <mutex>
+#include <algorithm>
+#include <random>
 #include <numeric>
 #include <optional>
-#include <random>
-#include <set>
+#include <array>
 #include <vector>
+#include <set>
+#include <atomic>
+#include <mutex>
 
 namespace {
 
