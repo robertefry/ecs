@@ -4,6 +4,7 @@
 #include <catch2/catch_all.hpp>
 #include <cstddef>
 #include <stdexcept>
+#include <set>
 #include <vector>
 #include <atomic>
 #include <mutex>
@@ -39,6 +40,31 @@ TEST_CASE("scheduler executes systems and updates the world", "[scheduler]")
 
     REQUIRE(world.get_component<SchedulerPosition>(entity).x == 3);
     REQUIRE(world.get_component<SchedulerVelocity>(entity).x == 2);
+}
+
+TEST_CASE("scheduler passes the world to system parameters", "[scheduler][params]")
+{
+    ecs::world world;
+    auto const positioned = world.spawn(SchedulerPosition{1});
+    auto const unpositioned = world.spawn();
+
+    std::vector<ecs::entity> visited;
+    bool received_world = true;
+    bool all_entities_spawned = true;
+    ecs::scheduler scheduler;
+    scheduler.add_system([&](ecs::world& system_world, ecs::entity eid) {
+        received_world = (received_world and (&system_world == &world));
+        all_entities_spawned = (all_entities_spawned and system_world.is_spawned(eid));
+        visited.push_back(eid);
+    });
+
+    scheduler.build().run(world);
+
+    REQUIRE(received_world);
+    REQUIRE(all_entities_spawned);
+    REQUIRE(visited.size() == 2);
+    REQUIRE(std::set<ecs::entity>{visited.begin(), visited.end()}
+            == std::set<ecs::entity>{positioned, unpositioned});
 }
 
 TEST_CASE("scheduler serializes conflicting write and read systems", "[scheduler][dependencies]")

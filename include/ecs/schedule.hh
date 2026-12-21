@@ -22,7 +22,7 @@ namespace ecs {
 
         struct system_entry {
             query_spec spec;
-            std::function<void(query&)> runner;
+            std::function<void(world&,query&)> runner;
         };
 
         struct graph_node {
@@ -74,7 +74,7 @@ namespace ecs {
                     ready.pop_back();
 
                     lock.unlock();
-                    systems_[index].runner(*states[index].query);
+                    systems_[index].runner(world, *states[index].query);
                     lock.lock();
 
                     for (size_t next : graph_[index].dependents) {

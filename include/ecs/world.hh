@@ -172,7 +172,7 @@ namespace ecs {
         template <typename F>
         void for_each(F&& func) {
             auto spec = query_spec_of(std::type_identity<decltype(std::function{func})>{});
-            query_for(spec).for_each(func);
+            query_for(spec).for_each(*this, func);
         }
 
     private:

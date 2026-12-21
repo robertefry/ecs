@@ -8,6 +8,18 @@
 
 namespace ecs {
 
+    template <typename W>
+        requires std::is_same_v<std::remove_cvref_t<W>,ecs::world>
+    struct param_traits<W> {
+        using value_type = ecs::world;
+        static constexpr auto match_mode = ecs::match_modes::optional;
+        static constexpr auto fetch_mode = ecs::fetch_mode_of_v<W>;
+
+        static constexpr auto fetcher(query_context const& ctx) {
+            return [&world = ctx.world](size_t) -> W { return world; };
+        }
+    };
+
     template <typename C> struct with {};
     template <typename C> struct param_traits<ecs::with<C>>
     {
@@ -15,7 +27,7 @@ namespace ecs {
         static constexpr auto match_mode = ecs::match_modes::conjoin;
         static constexpr auto fetch_mode = ecs::fetch_modes::unused;
 
-        static constexpr auto fetcher(archetype&) {
+        static constexpr auto fetcher(query_context const& ctx) {
             return [](size_t){ return ecs::with<C>{}; };
         }
     };
@@ -27,7 +39,7 @@ namespace ecs {
         static constexpr auto match_mode = ecs::match_modes::disjoin;
         static constexpr auto fetch_mode = ecs::fetch_modes::unused;
 
-        static constexpr auto fetcher(archetype&) {
+        static constexpr auto fetcher(query_context const& ctx) {
             return [](size_t){ return ecs::without<C>{}; };
         }
     };
@@ -38,8 +50,8 @@ namespace ecs {
         static constexpr auto match_mode = ecs::match_modes::optional;
         static constexpr auto fetch_mode = ecs::fetch_mode_of_v<C*>;
 
-        static constexpr auto fetcher(archetype& arch) {
-            auto data = not arch.has<value_type>() ? nullptr : arch.span<value_type>().data();
+        static constexpr auto fetcher(query_context const& ctx) {
+            auto data = not ctx.arch.has<value_type>() ? nullptr : ctx.arch.span<value_type>().data();
             return [data](size_t index) -> C* {
                 return (not data) ? nullptr : &data[index];
             };

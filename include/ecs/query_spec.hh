@@ -12,6 +12,8 @@
 
 namespace ecs {
 
+    class world;
+
     enum class match_modes { disjoin, optional, conjoin };
     enum class fetch_modes { unused, unique, shared };
 
@@ -22,6 +24,11 @@ namespace ecs {
 
     template <typename T> inline constexpr auto fetch_mode_of_v
         = is_sharable_fetch_v<T> ? fetch_modes::shared : fetch_modes::unique;
+
+    struct query_context {
+        ecs::world& world;
+        ecs::archetype& arch;
+    };
 
     struct query_spec
     {
@@ -52,8 +59,8 @@ namespace ecs {
         static constexpr auto match_mode = ecs::match_modes::conjoin;
         static constexpr auto fetch_mode = ecs::fetch_mode_of_v<C>;
 
-        static constexpr auto fetcher(archetype& arch) {
-            return [span = arch.span<value_type>()](size_t index) -> C {
+        static constexpr auto fetcher(query_context const& ctx) {
+            return [span = ctx.arch.span<value_type>()](size_t index) -> C {
                 return static_cast<C>(span[index]);
             };
         }
@@ -63,19 +70,22 @@ namespace ecs {
     [[nodiscard]] constexpr auto query_spec_of(std::type_identity<std::function<void(Cs...)>>) -> query_spec
     {
         static constexpr auto parse_param = []<typename C>(query_spec& spec) {
-            using value_type = typename param_traits<C>::value_type;
 
             if constexpr (param_traits<C>::match_mode == ecs::match_modes::disjoin) {
+                using value_type = typename param_traits<C>::value_type;
                 spec.match_disjoin.insert(idof<value_type>());
             }
             if constexpr (param_traits<C>::match_mode == ecs::match_modes::conjoin) {
+                using value_type = typename param_traits<C>::value_type;
                 spec.match_conjoin.insert(idof<value_type>());
             }
 
             if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::unique) {
+                using value_type = typename param_traits<C>::value_type;
                 spec.fetch_unique.insert(idof<value_type>());
             }
             if constexpr (param_traits<C>::fetch_mode == ecs::fetch_modes::shared) {
+                using value_type = typename param_traits<C>::value_type;
                 spec.fetch_shared.insert(idof<value_type>());
             }
         };

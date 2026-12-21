@@ -382,6 +382,36 @@ TEST_CASE("systems accept copied components and archetype filters", "[world][sys
     REQUIRE(world.get_component<Velocity>(missing_position) == Velocity{7.0f, 8.0f});
 }
 
+TEST_CASE("systems accept mutable and const world parameters", "[world][systems][params]")
+{
+    ecs::world world;
+    auto const with_position = world.spawn(Position{1, 2});
+    auto const without_position = world.spawn();
+
+    std::set<ecs::entity> mutable_world_entities;
+    world.for_each([&](ecs::world& system_world, ecs::entity eid) {
+        static_assert(std::is_same_v<decltype(system_world), ecs::world&>);
+        REQUIRE(&system_world == &world);
+        REQUIRE(system_world.is_spawned(eid));
+        mutable_world_entities.insert(eid);
+
+        if (system_world.has_component<Position>(eid)) {
+            ++system_world.get_component<Position>(eid).x;
+        }
+    });
+    REQUIRE(mutable_world_entities == std::set<ecs::entity>{with_position, without_position});
+    REQUIRE(world.get_component<Position>(with_position) == Position{2, 2});
+
+    std::set<ecs::entity> const_world_entities;
+    world.for_each([&](ecs::world const& system_world, ecs::entity eid) {
+        static_assert(std::is_same_v<decltype(system_world), ecs::world const&>);
+        REQUIRE(&system_world == &world);
+        REQUIRE(system_world.is_spawned(eid));
+        const_world_entities.insert(eid);
+    });
+    REQUIRE(const_world_entities == mutable_world_entities);
+}
+
 TEST_CASE("systems support without parameters", "[world][systems][params]")
 {
     ecs::world world;

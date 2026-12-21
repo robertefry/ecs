@@ -33,9 +33,9 @@ namespace ecs {
         {}
 
         template <typename F>
-        void for_each(F&& func) {
+        void for_each(ecs::world& world, F&& func) {
             for_each_as(
-                std::forward<F>(func), std::type_identity<decltype(std::function{func})>{}
+                world, std::forward<F>(func), std::type_identity<decltype(std::function{func})>{}
             );
         }
 
@@ -43,7 +43,7 @@ namespace ecs {
 
         template <typename F, typename... Args>
         void for_each_as(
-            F&& func, std::type_identity<std::function<void(Args...)>>
+            ecs::world& world, F&& func, std::type_identity<std::function<void(Args...)>>
         ) {
             static_assert(
                 ((std::is_lvalue_reference_v<Args> or std::is_copy_constructible_v<Args>) and ...),
@@ -53,11 +53,18 @@ namespace ecs {
                 ecs::is_distinct_type_set(idof<typename param_traits<Args>::value_type>()...),
                 "each component type may only appear once"
             );
-            for (auto& arch : matches_) [&](auto... fetchers) {
-                for (size_t index = 0; index < arch->size(); ++index) {
-                    func(fetchers(index)...);
-                }
-            }(param_traits<Args>::fetcher(*arch)...);
+
+            for (auto& arch : matches_) {
+                auto const ctx = query_context {
+                    .world = world,
+                    .arch = *arch,
+                };
+                [&](auto... fetchers) {
+                    for (size_t index = 0; index < arch->size(); ++index) {
+                        func(fetchers(index)...);
+                    }
+                }(param_traits<Args>::fetcher(ctx)...);
+            }
         }
 
         void continue_scan(std::span<archetype* const> creation_order)

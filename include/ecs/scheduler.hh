@@ -90,7 +90,7 @@ namespace ecs {
         {
             systems_.push_back(schedule::system_entry {
                 .spec = query_spec_of(std::type_identity<decltype(std::function{func})>{}),
-                .runner = [f = std::forward<F>(func)](query& q) mutable { q.for_each(f); },
+                .runner = [f = std::forward<F>(func)](world& w, query& q) mutable { q.for_each(w,f); },
             });
             return configurer{ this, entry_set_id(systems_.size()-1) };
         }
