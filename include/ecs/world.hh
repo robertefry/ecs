@@ -27,6 +27,19 @@ namespace ecs {
 
         std::vector<archetype*> creation_order_;
 
+        struct resource_box_base {
+            virtual ~resource_box_base() = default;
+        };
+        template <typename R> struct resource_box final : resource_box_base {
+            R resource;
+            template <typename... Args> explicit resource_box(Args&&... args)
+                : resource{std::forward<Args>(args)...}
+            {}
+        };
+
+        using resource_map = std::unordered_map<type_id, std::unique_ptr<resource_box_base>>;
+        resource_map resources_;
+
         using query_map = std::unordered_map<query_spec,query>;
         query_map queries_;
 
@@ -167,6 +180,43 @@ namespace ecs {
             }
 
             locations_[eid] = location{ &target, row };
+        }
+
+        template <typename R>
+        [[nodiscard]] auto has_resource() const -> bool {
+            return resources_.contains(idof<R>());
+        }
+
+        template <typename R>
+        [[nodiscard]] auto get_resource() & -> R& {
+            assert(has_resource<R>() && "resource not registered");
+            return static_cast<resource_box<R>&>(*resources_.at(idof<R>())).resource;
+        }
+
+        template <typename R>
+        [[nodiscard]] auto get_resource() const& -> R const& {
+            assert(has_resource<R>() && "resource not registered");
+            return static_cast<resource_box<R> const&>(*resources_.at(idof<R>())).resource;
+        }
+
+        template <typename R>
+        auto insert_resource(R&& resource) -> std::remove_cvref_t<R>& {
+            return emplace_resource<std::remove_cvref_t<R>>(std::forward<R>(resource));
+        }
+
+        template <typename R, typename... Args>
+        auto emplace_resource(Args&&... args) -> R& {
+            static_assert(std::is_same_v<R,std::remove_cvref_t<R>>);
+            assert(not has_resource<R>() && "resource already registered");
+            auto box = std::make_unique<resource_box<R>>(std::forward<Args>(args)...);
+            auto [it,_] = resources_.emplace(idof<R>(), std::move(box));
+            return static_cast<resource_box<R>&>(*it->second).resource;
+        }
+
+        template <typename R>
+        void remove_resource() {
+            assert(has_resource<R>() && "resource not registered");
+            resources_.erase(idof<R>());
         }
 
         template <typename F>

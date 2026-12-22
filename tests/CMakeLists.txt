@@ -19,6 +19,7 @@ set(ECS_TEST_SOURCES
   test_scheduler.cc
   test_type_id.cc
   test_type_set.cc
+  test_resource.cc
   fuzz_ecs.cc
 )
 

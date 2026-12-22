@@ -1,4 +1,5 @@
 #include <ecs/scheduler.hh>
+#include <ecs/resource.hh>
 #include <ecs/world.hh>
 
 #include <catch2/catch_all.hpp>
@@ -27,6 +28,10 @@ struct FuzzVelocity {
     float x;
     float y;
     friend auto operator<=>(FuzzVelocity const&, FuzzVelocity const&) = default;
+};
+
+struct FuzzResource {
+    int value;
 };
 
 } // namespace
@@ -386,6 +391,76 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
             }
         }
         REQUIRE(queried_without_velocity == expected_without_velocity);
+    }
+}
+
+TEST_CASE("resource invariants survive deterministic random operations", "[fuzz][resource]")
+{
+    constexpr std::uint64_t seed = 0x7e50a11ceULL;
+    constexpr int operation_count = 2'000;
+    constexpr size_t active_entity_limit = 32;
+
+    std::mt19937_64 random(seed);
+    ecs::world world;
+    std::optional<int> expected_resource;
+    size_t active_entities = 0;
+
+    for (int step = 0; step < operation_count; ++step) {
+        auto const operation = random() % 6;
+        INFO("seed=" << seed << " step=" << step);
+
+        switch (operation) {
+        case 0:
+            if (not expected_resource) {
+                int const value = static_cast<int>(random() % 2'000) - 1'000;
+                world.emplace_resource<FuzzResource>(value);
+                expected_resource = value;
+            }
+            break;
+        case 1:
+            if (not expected_resource) {
+                int const value = static_cast<int>(random() % 2'000) - 1'000;
+                world.insert_resource(FuzzResource{value});
+                expected_resource = value;
+            }
+            break;
+        case 2:
+            if (expected_resource) {
+                int const delta = static_cast<int>(random() % 101) - 50;
+                world.get_resource<FuzzResource>().value += delta;
+                *expected_resource += delta;
+            }
+            break;
+        case 3:
+            if (expected_resource) {
+                world.remove_resource<FuzzResource>();
+                expected_resource.reset();
+            }
+            break;
+        case 4:
+            if (active_entities < active_entity_limit) {
+                world.spawn();
+                ++active_entities;
+            }
+            break;
+        case 5:
+            world.despawn_all();
+            active_entities = 0;
+            break;
+        }
+
+        REQUIRE(world.has_resource<FuzzResource>() == expected_resource.has_value());
+        if (expected_resource) {
+            REQUIRE(world.get_resource<FuzzResource>().value == *expected_resource);
+
+            size_t visited = 0;
+            world.for_each([&](ecs::resource<FuzzResource> resource) {
+                REQUIRE(&resource.get() == &world.get_resource<FuzzResource>());
+                REQUIRE(resource->value == *expected_resource);
+                ++visited;
+            });
+            REQUIRE(visited == active_entities);
+        }
     }
 }
 
