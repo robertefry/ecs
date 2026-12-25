@@ -134,7 +134,7 @@ namespace ecs {
             auto dependent = std::vector<std::vector<bool>>(n, std::vector<bool>(n, false));
 
             auto const add_dependency = [&](size_t i, size_t j) {
-                if (i != j and dependent[j][i]) throw std::logic_error{"cycle in system ordering"};
+                if (i == j or dependent[j][i]) throw std::logic_error{"cycle in system ordering"};
 
                 for (size_t a = 0; a < n; ++a) if (a == i or dependent[a][i])
                     for (size_t b = 0; b < n; ++b) if (b == j or dependent[j][b])

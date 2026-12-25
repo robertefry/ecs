@@ -209,6 +209,15 @@ TEST_CASE("scheduler rejects cycles in system set nesting and ordering", "[sched
         REQUIRE_THROWS_AS(scheduler.build(), std::logic_error);
     }
 
+    SECTION("system set self dependency")
+    {
+        ecs::scheduler scheduler;
+        scheduler.add_system([](SchedulerPosition&) {}).in_set(SchedulerFirstPhase{});
+        scheduler.configure(SchedulerFirstPhase{}).before(SchedulerFirstPhase{});
+
+        REQUIRE_THROWS_AS(scheduler.build(), std::logic_error);
+    }
+
     SECTION("ordering cycle")
     {
         ecs::scheduler scheduler;
