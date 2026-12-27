@@ -128,8 +128,8 @@ namespace ecs {
 
             // 2. Compute the transitive-closed dependency graph.
 
-            // Forall(i,j){ dependent[i][j] <=> systems_[i] "is dependent on" systems_[j] }
-            // Forall(i,j,k){ dependent[i][k] and dependent[k][j] => dependent[i][j] }
+            // Forall(i,j){ dependent[i][j] <==> systems_[i] "is dependent on" systems_[j] }
+            // Forall(i,j,k){ dependent[i][k] and dependent[k][j] ==> dependent[i][j] }
 
             auto dependent = std::vector<std::vector<bool>>(n, std::vector<bool>(n, false));
 
