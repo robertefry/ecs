@@ -229,3 +229,54 @@ TEST_CASE("scheduler rejects cycles in system set nesting and ordering", "[sched
         REQUIRE_THROWS_AS(scheduler.build(), std::logic_error);
     }
 }
+
+TEST_CASE("thread pool forwards arguments and reports idle state", "[thread-pool]")
+{
+    ecs::thread_pool pool{2};
+
+    auto future = pool.enqueue([](int value, int increment) {
+        return value + increment;
+    }, 1, 2);
+
+    REQUIRE(future.get() == 3);
+    pool.wait();
+    REQUIRE(pool.is_idle());
+    REQUIRE(pool.num_workers() == 2);
+}
+
+TEST_CASE("thread pool runs tasks inline with no workers", "[thread-pool]")
+{
+    ecs::thread_pool pool{ecs::no_workers};
+    bool ran = false;
+
+    auto future = pool.enqueue([&] {
+        ran = true;
+        return 42;
+    });
+
+    REQUIRE(pool == ecs::no_workers);
+    REQUIRE(ecs::no_workers == pool);
+    REQUIRE(pool.num_workers() == 0);
+    REQUIRE(ran);
+    REQUIRE(future.get() == 42);
+    REQUIRE(pool.is_idle());
+}
+
+TEST_CASE("scheduler runs dependent systems with a no-worker pool", "[scheduler][thread-pool]")
+{
+    ecs::world world;
+    auto const entity = world.spawn(SchedulerPosition{1});
+    ecs::thread_pool pool{ecs::no_workers};
+
+    ecs::scheduler scheduler;
+    scheduler.add_system([](SchedulerPosition& position) {
+        position.x += 1;
+    });
+    scheduler.add_system([](SchedulerPosition& position) {
+        position.x *= 2;
+    });
+
+    scheduler.build().run(pool, world);
+
+    REQUIRE(world.get_component<SchedulerPosition>(entity).x == 4);
+}

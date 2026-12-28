@@ -18,6 +18,11 @@
 
 namespace ecs {
 
+    struct no_workers_t {
+        explicit no_workers_t() = default;
+    };
+    inline constexpr auto no_workers = no_workers_t{};
+
     class thread_pool {
 
         std::deque<std::packaged_task<void()>> task_queue_;
@@ -31,14 +36,16 @@ namespace ecs {
 
     public:
 
-        explicit thread_pool(size_t num_threads)
-        {
-            if (num_threads == 0) {
-                throw std::invalid_argument{"no threads in thread pool"};
-            }
-            workers_.reserve(num_threads);
+        explicit thread_pool(no_workers_t) {}
+        [[nodiscard]] friend bool operator==(thread_pool const& pool, no_workers_t) { return pool.num_workers() == 0; }
+        [[nodiscard]] friend bool operator==(no_workers_t, thread_pool const& pool) { return pool.num_workers() == 0; }
 
-            for ([[maybe_unused]] auto i : std::views::iota(0uz,num_threads)) {
+        explicit thread_pool(size_t num_workers)
+        {
+            assert(num_workers != 0 && "no workers in thread pool");
+            workers_.reserve(num_workers);
+
+            for ([[maybe_unused]] auto i : std::views::iota(0uz,num_workers)) {
                 workers_.emplace_back([this](std::stop_token st){ this->worker(st); });
             }
         }
@@ -50,6 +57,12 @@ namespace ecs {
 
             auto task = std::packaged_task<R(std::decay_t<Args>...)>{std::forward<F>(func)};
             auto future = task.get_future();
+
+            if (num_workers() == 0) {
+                // NB: We constructed with no_workers, so must execute the task here and now.
+                task(std::move(args)...);
+                return future;
+            }
 
             auto lock = std::unique_lock{mutex_};
 
@@ -66,6 +79,10 @@ namespace ecs {
             task_cv_.notify_one();
 
             return future;
+        }
+
+        [[nodiscard]] auto num_workers() const -> size_t {
+            return workers_.size();
         }
 
         [[nodiscard]] bool is_idle() const {
