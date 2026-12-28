@@ -46,7 +46,7 @@ namespace ecs {
             return width_;
         }
 
-        void run(ecs::thread_pool& pool, ecs::world& world) const
+        void run(ecs::thread_pool& pool, ecs::world& world) const noexcept
         {
             struct system_state {
                 ecs::query* query;
@@ -69,11 +69,7 @@ namespace ecs {
                         systems_[index].runner(world, *states[index].query);
                     }
                     catch (...) {
-                        // TODO: We should handle exceptions better;
-                        //  1. Collect exceptions and rethrow when the schedule finishes.
-                        //  2. Inject an exception handler which is invoked here.
-                        //  3. Supply an exception policy object to determine behaviour.
-                        //  4. Just terminate - IF system throwing indicates total failure.
+                        // NB: A system with an unhandled failure is considered catastrophic.
                         std::terminate();
                     }
 
