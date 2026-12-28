@@ -2,6 +2,7 @@
 #ifndef ECS_SCHEDULE_HH
 #define ECS_SCHEDULE_HH
 
+#include "ecs/thread_pool.hh"
 #include "ecs/query.hh"
 #include "ecs/query_spec.hh"
 #include "ecs/world.hh"
@@ -9,11 +10,12 @@
 #include <cstddef>
 #include <utility>
 #include <algorithm>
+#include <ranges>
 #include <functional>
 #include <vector>
 #include <thread>
-#include <mutex>
-#include <condition_variable>
+#include <latch>
+#include <atomic>
 
 namespace ecs {
 
@@ -32,64 +34,70 @@ namespace ecs {
 
         std::vector<system_entry> systems_;
         std::vector<graph_node> graph_;
+        size_t width_;
 
-        explicit schedule(std::vector<system_entry> systems, std::vector<graph_node> graph)
-            : systems_{std::move(systems)}, graph_{std::move(graph)}
+        explicit schedule(std::vector<system_entry> systems, std::vector<graph_node> graph, size_t width)
+            : systems_{std::move(systems)}, graph_{std::move(graph)}, width_{width}
         {}
 
     public:
 
-        void run(ecs::world& world) const
+        [[nodiscard]] auto width() const -> size_t {
+            return width_;
+        }
+
+        void run(ecs::thread_pool& pool, ecs::world& world) const
         {
             struct system_state {
                 ecs::query* query;
-                size_t unfinished_dependencies;
+                std::atomic_size_t unfinished_dependencies;
             };
-            auto states = std::vector<system_state>{};
-            states.reserve(systems_.size());
 
-            auto ready = std::vector<size_t>{};
+            auto states = std::vector<system_state>(systems_.size());
 
             for (size_t i = 0; i < systems_.size(); ++i) {
-                states.push_back(system_state {
-                    .query = &world.query_for(systems_[i].spec),
-                    .unfinished_dependencies = graph_[i].dependency_count,
-                });
-                if (states.back().unfinished_dependencies == 0) {
-                    ready.push_back(i);
-                }
-            }
-
-            std::mutex mutex;
-            std::condition_variable cv;
-            size_t unfinished = systems_.size();
-
-            auto const worker = [&]{
-                auto lock = std::unique_lock{mutex};
-                while (true) {
-                    cv.wait(lock, [&]{ return not ready.empty() or unfinished == 0; });
-                    if (ready.empty()) { return; }
-
-                    auto const index = ready.back();
-                    ready.pop_back();
-
-                    lock.unlock();
-                    systems_[index].runner(world, *states[index].query);
-                    lock.lock();
-
-                    for (size_t next : graph_[index].dependents) {
-                        bool const is_ready = --states[next].unfinished_dependencies == 0;
-                        if (is_ready) { ready.push_back(next); }
-                    }
-                    unfinished -= 1;
-                    cv.notify_all();
-                }
+                states[i].query = &world.query_for(systems_[i].spec);
+                states[i].unfinished_dependencies = graph_[i].dependency_count;
             };
 
-            auto workers = std::vector<std::jthread>{};
-            for (unsigned int i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i) {
-                workers.emplace_back(worker);
+            auto latch = std::latch{static_cast<ptrdiff_t>(systems_.size())};
+
+            auto const run_system = [&](auto const& self, size_t index) -> void
+            {
+                pool.enqueue([&,index] {
+                    systems_[index].runner(world, *states[index].query);
+
+                    for (size_t next : graph_[index].dependents)
+                    {
+                        auto const waiting = states[next].unfinished_dependencies
+                            .fetch_sub(1, std::memory_order_acq_rel);
+
+                        if (waiting == 1) {
+                            // NB: This system just became ready, so queue it.
+                            self(self, next);
+                        }
+                    }
+
+                    // NB: Notify the main thread that one system has finished.
+                    latch.count_down();
+                });
+            };
+
+            for (size_t i = 0; i < systems_.size(); ++i) {
+                if (graph_[i].dependency_count == 0) { run_system(run_system, i); }
             }
+
+            latch.wait();
+        }
+
+        void run(ecs::world& world) const
+        {
+            auto const concurrency = std::max(1uz, std::min({
+                this->width(),
+                static_cast<size_t>(std::thread::hardware_concurrency()),
+            }));
+            auto pool = ecs::thread_pool{concurrency};
+            run(pool, world);
         }
 
     };

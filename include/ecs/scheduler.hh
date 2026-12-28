@@ -171,7 +171,35 @@ namespace ecs {
                 add_dependency(i,j);
             }
 
-            // 4. Compute the transitive-reduced dependency graph.
+            // 4. Compute the width of the dependency graph.
+
+            // NB: The length of the longest antichain reduces with every augment
+            // to a maximal bipartite matching (Dilworth's and Berge's theorems).
+            auto const nomatch = n;
+            auto match = std::vector<size_t>(n,nomatch);
+
+            size_t width = n;
+
+            auto const try_augment = [&](auto const& self, std::vector<bool>& seen, size_t i) -> bool
+            {
+                for (size_t j = 0; j < n; ++j) {
+                    if (not dependent[i][j] or seen[j]) { continue; }
+                    seen[j] = true;
+
+                    if (match[j] == nomatch or self(self, seen, match[j])) {
+                        match[j] = i;
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            for (size_t i = 0; i < n; ++i) {
+                auto seen = std::vector<bool>(n, false);
+                if (try_augment(try_augment, seen, i)) { width -= 1; }
+            }
+
+            // 5. Compute the transitive-reduced dependency graph.
 
             auto graph = std::vector<schedule::graph_node>{};
             graph.assign(n, schedule::graph_node{});
@@ -191,9 +219,9 @@ namespace ecs {
                 graph[i].dependency_count += 1;
             }
 
-            // 5. Construct and return the schedule.
+            // 6. Construct and return the schedule.
 
-            return schedule{ std::forward_like<decltype(self)>(self.systems_), std::move(graph) };
+            return schedule{ std::forward_like<decltype(self)>(self.systems_), std::move(graph), width };
         }
 
     };
