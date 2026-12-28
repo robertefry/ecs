@@ -65,7 +65,17 @@ namespace ecs {
             auto const run_system = [&](auto const& self, size_t index) -> void
             {
                 pool.enqueue([&,index] {
-                    systems_[index].runner(world, *states[index].query);
+                    try {
+                        systems_[index].runner(world, *states[index].query);
+                    }
+                    catch (...) {
+                        // TODO: We should handle exceptions better;
+                        //  1. Collect exceptions and rethrow when the schedule finishes.
+                        //  2. Inject an exception handler which is invoked here.
+                        //  3. Supply an exception policy object to determine behaviour.
+                        //  4. Just terminate - IF system throwing indicates total failure.
+                        std::terminate();
+                    }
 
                     for (size_t next : graph_[index].dependents)
                     {
