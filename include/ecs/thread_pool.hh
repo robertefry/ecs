@@ -15,13 +15,9 @@
 #include <condition_variable>
 #include <future>
 #include <stop_token>
+#include <stdexcept>
 
 namespace ecs {
-
-    struct inline_execution_t {
-        explicit inline_execution_t() = default;
-    };
-    inline constexpr auto inline_execution = inline_execution_t{};
 
     class thread_pool {
 
@@ -36,13 +32,9 @@ namespace ecs {
 
     public:
 
-        explicit thread_pool(inline_execution_t) {}
-        [[nodiscard]] friend bool operator==(thread_pool const& pool, inline_execution_t) { return pool.num_workers() == 0; }
-        [[nodiscard]] friend bool operator==(inline_execution_t, thread_pool const& pool) { return pool.num_workers() == 0; }
-
         explicit thread_pool(size_t num_workers)
         {
-            assert(num_workers != 0 && "no workers in thread pool");
+            if (num_workers == 0) throw std::invalid_argument{"no workers"};
             workers_.reserve(num_workers);
 
             for ([[maybe_unused]] auto i : std::views::iota(0uz,num_workers)) {
@@ -57,12 +49,6 @@ namespace ecs {
 
             auto task = std::packaged_task<R(std::decay_t<Args>...)>{std::forward<F>(func)};
             auto future = task.get_future();
-
-            if (num_workers() == 0) {
-                // NB: We constructed with inline_execution, so must execute the task here and now.
-                task(std::move(args)...);
-                return future;
-            }
 
             auto lock = std::unique_lock{mutex_};
 
