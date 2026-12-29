@@ -55,7 +55,6 @@ namespace ecs {
         public:
 
             template <typename S>
-                requires ecs::is_system_set<std::remove_cvref_t<S>>
             auto in_set(S&& set) -> configurer& {
                 auto id = system_set_id{std::forward<S>(set)};
                 scheduler_->constraints_[id_].parents.insert(id);
@@ -63,7 +62,6 @@ namespace ecs {
             }
 
             template <typename S>
-                requires ecs::is_system_set<std::remove_cvref_t<S>>
             auto before(S&& set) -> configurer& {
                 auto id = system_set_id{std::forward<S>(set)};
                 scheduler_->constraints_[id].dependencies.insert(id_);
@@ -71,7 +69,6 @@ namespace ecs {
             }
 
             template <typename S>
-                requires ecs::is_system_set<std::remove_cvref_t<S>>
             auto after(S&& set) -> configurer& {
                 auto id = system_set_id{std::forward<S>(set)};
                 scheduler_->constraints_[id_].dependencies.insert(id);
