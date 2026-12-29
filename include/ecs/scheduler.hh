@@ -115,13 +115,12 @@ namespace ecs {
                     }
 
                     members[id].push_back(i);
-                    auto& state = it->second; // recursion may rehash
 
                     auto const constraint = self.constraints_.find(id);
                     if (constraint != self.constraints_.end()) {
                         for (auto const& parent : constraint->second.parents) { dfs(dfs, parent); }
                     }
-                    state = marker::visited;
+                    markers[id] = marker::visited;
                 };
                 dfs(dfs, self.entry_set_id(i));
             }
