@@ -262,6 +262,22 @@ TEST_CASE("thread pool runs tasks inline with no workers", "[thread-pool]")
     REQUIRE(pool.is_idle());
 }
 
+TEST_CASE("thread pool treats zero workers as inline execution", "[thread-pool]")
+{
+    ecs::thread_pool pool{0};
+    bool ran = false;
+
+    auto future = pool.enqueue([&] {
+        ran = true;
+        return 42;
+    });
+
+    REQUIRE(pool == ecs::no_workers);
+    REQUIRE(ran);
+    REQUIRE(future.get() == 42);
+    REQUIRE(pool.is_idle());
+}
+
 TEST_CASE("scheduler runs dependent systems with a no-worker pool", "[scheduler][thread-pool]")
 {
     ecs::world world;

@@ -18,10 +18,10 @@
 
 namespace ecs {
 
-    struct no_workers_t {
-        explicit no_workers_t() = default;
+    struct inline_execution_t {
+        explicit inline_execution_t() = default;
     };
-    inline constexpr auto no_workers = no_workers_t{};
+    inline constexpr auto inline_execution = inline_execution_t{};
 
     class thread_pool {
 
@@ -36,9 +36,9 @@ namespace ecs {
 
     public:
 
-        explicit thread_pool(no_workers_t) {}
-        [[nodiscard]] friend bool operator==(thread_pool const& pool, no_workers_t) { return pool.num_workers() == 0; }
-        [[nodiscard]] friend bool operator==(no_workers_t, thread_pool const& pool) { return pool.num_workers() == 0; }
+        thread_pool(inline_execution_t) {}
+        [[nodiscard]] friend bool operator==(thread_pool const& pool, inline_execution_t) { return pool.num_workers() == 0; }
+        [[nodiscard]] friend bool operator==(inline_execution_t, thread_pool const& pool) { return pool.num_workers() == 0; }
 
         explicit thread_pool(size_t num_workers)
         {
