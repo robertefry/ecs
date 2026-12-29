@@ -69,7 +69,7 @@ cases = {
             ecs::world world;
             world.for_each([](ecs::world&) {});
         }
-    """, "systems cannot take ecs::world&"),
+    """, "systems cannot mutate the world"),
 }
 
 for name, (source, expected_error) in cases.items():

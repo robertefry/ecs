@@ -56,7 +56,7 @@ get_target_property(ECS_TEST_CXX_STANDARD test_ecs CXX_STANDARD)
 string(TOUPPER "${CMAKE_BUILD_TYPE}" ECS_BUILD_TYPE_UPPER)
 set(ECS_CONFIG_CXX_FLAGS "${CMAKE_CXX_FLAGS_${ECS_BUILD_TYPE_UPPER}}")
 add_test(
-  NAME test_failure_modes
+  NAME test_compile_fail
   COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/test_compile_fail.py
     --compiler "${CMAKE_CXX_COMPILER}"
