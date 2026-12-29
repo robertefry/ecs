@@ -36,7 +36,7 @@ namespace ecs {
 
     public:
 
-        thread_pool(inline_execution_t) {}
+        explicit thread_pool(inline_execution_t) {}
         [[nodiscard]] friend bool operator==(thread_pool const& pool, inline_execution_t) { return pool.num_workers() == 0; }
         [[nodiscard]] friend bool operator==(inline_execution_t, thread_pool const& pool) { return pool.num_workers() == 0; }
 
@@ -59,7 +59,7 @@ namespace ecs {
             auto future = task.get_future();
 
             if (num_workers() == 0) {
-                // NB: We constructed with no_workers, so must execute the task here and now.
+                // NB: We constructed with inline_execution, so must execute the task here and now.
                 task(std::move(args)...);
                 return future;
             }

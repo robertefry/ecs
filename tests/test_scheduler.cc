@@ -246,7 +246,7 @@ TEST_CASE("thread pool forwards arguments and reports idle state", "[thread-pool
 
 TEST_CASE("thread pool runs tasks inline with no workers", "[thread-pool]")
 {
-    ecs::thread_pool pool{ecs::no_workers};
+    ecs::thread_pool pool{ecs::inline_execution};
     bool ran = false;
 
     auto future = pool.enqueue([&] {
@@ -254,8 +254,8 @@ TEST_CASE("thread pool runs tasks inline with no workers", "[thread-pool]")
         return 42;
     });
 
-    REQUIRE(pool == ecs::no_workers);
-    REQUIRE(ecs::no_workers == pool);
+    REQUIRE(pool == ecs::inline_execution);
+    REQUIRE(ecs::inline_execution == pool);
     REQUIRE(pool.num_workers() == 0);
     REQUIRE(ran);
     REQUIRE(future.get() == 42);
@@ -272,7 +272,7 @@ TEST_CASE("thread pool treats zero workers as inline execution", "[thread-pool]"
         return 42;
     });
 
-    REQUIRE(pool == ecs::no_workers);
+    REQUIRE(pool == ecs::inline_execution);
     REQUIRE(ran);
     REQUIRE(future.get() == 42);
     REQUIRE(pool.is_idle());
@@ -282,7 +282,7 @@ TEST_CASE("scheduler runs dependent systems with a no-worker pool", "[scheduler]
 {
     ecs::world world;
     auto const entity = world.spawn(SchedulerPosition{1});
-    ecs::thread_pool pool{ecs::no_workers};
+    ecs::thread_pool pool{ecs::inline_execution};
 
     ecs::scheduler scheduler;
     scheduler.add_system([](SchedulerPosition& position) {
