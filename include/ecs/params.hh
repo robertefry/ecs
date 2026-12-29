@@ -8,15 +8,13 @@
 
 namespace ecs {
 
-    template <typename W>
-        requires std::is_same_v<std::remove_cvref_t<W>,ecs::world>
-    struct param_traits<W> {
+    template <> struct param_traits<ecs::world const&> {
         using value_type = ecs::world;
         static constexpr auto match_mode = ecs::match_modes::optional;
-        static constexpr auto fetch_mode = ecs::fetch_mode_of_v<W>;
+        static constexpr auto fetch_mode = ecs::fetch_modes::shared;
 
         static constexpr auto fetcher(query_context const& ctx) {
-            return [&world = ctx.world](size_t) -> W { return world; };
+            return [&world = ctx.world](size_t) -> ecs::world const& { return world; };
         }
     };
 

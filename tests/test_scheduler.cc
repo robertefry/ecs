@@ -52,7 +52,7 @@ TEST_CASE("scheduler passes the world to system parameters", "[scheduler][params
     bool received_world = true;
     bool all_entities_spawned = true;
     ecs::scheduler scheduler;
-    scheduler.add_system([&](ecs::world& system_world, ecs::entity eid) {
+    scheduler.add_system([&](ecs::world const& system_world, ecs::entity eid) {
         received_world = (received_world and (&system_world == &world));
         all_entities_spawned = (all_entities_spawned and system_world.is_spawned(eid));
         visited.push_back(eid);

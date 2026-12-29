@@ -335,7 +335,7 @@ TEST_CASE("world invariants survive deterministic random operations", "[fuzz][wo
         REQUIRE(queried_optional_positions == expected_active);
 
         std::set<ecs::entity> queried_world_parameters;
-        world.for_each([&](ecs::world& system_world, ecs::entity eid) {
+        world.for_each([&](ecs::world const& system_world, ecs::entity eid) {
             auto const index = static_cast<size_t>(eid);
             REQUIRE(&system_world == &world);
             REQUIRE(system_world.is_spawned(eid));

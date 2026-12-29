@@ -63,6 +63,13 @@ cases = {
             world.for_each([](MoveOnly) {});
         }
     """, "take components by lvalue reference or by copyable value"),
+    "mutable_world_system_parameter": ("""
+        #include <ecs/world.hh>
+        int main() {
+            ecs::world world;
+            world.for_each([](ecs::world&) {});
+        }
+    """, "systems cannot take ecs::world&"),
 }
 
 for name, (source, expected_error) in cases.items():
