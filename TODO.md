@@ -5,9 +5,26 @@
 
 - [ ] `Event<E>` immediate-mode event queues
 - [ ] `Message<M>` delayed-mode message queues
-- [ ] `Local<T>` per-system local bookkeeping
 - [ ] `Commands` deferred command queue
 - [ ] Serialisation: save and load a world.
+
+## Implemented
+- [x] `Local<T>` per-system local bookkeeping
+  This is already provided by stateful systems.
+  ```cpp
+  struct MySystem {
+    int calls = 0;
+    void operator()(Component&) {
+        calls += 1; // `calls` is a system-local.
+    }
+  };
+  schedule.add_system(MySystem{});
+  ```
+  ```cpp
+  schedule.add_system([count = 0uz](Component&) mutable {
+    count += 1; // `count` is a system-local.
+  })
+  ```
 
 # TODO (not reviewed)
 
